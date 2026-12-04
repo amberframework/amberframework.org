@@ -7,7 +7,7 @@ profile: https://github.com/amberframework
 category: Release
 character: Mica
 character_image: characters/mica-id-social-preview.webp
-summary: "Every app Amber CLI 2.0.20 generates needs only the operating system: no PCRE2, libyaml, zlib, libiconv, GMP, OpenSSL or libsqlite3, checked on every release on macOS and Linux. Meet Mica, who reads what comes in, and see how fast each replacement is."
+summary: "Every app Amber CLI 2.0.20 generates builds into a program that needs only the operating system: no PCRE2, libyaml, zlib, libiconv, GMP, OpenSSL or libsqlite3, checked on every release on macOS and Linux. Meet Mica, who reads what comes in, and see how fast each replacement is."
 ---
 title: "Meet Mica and Beryl, Amber's Security Crew"
 file: blog/2026/12/04/meet-mica-and-beryl.md
@@ -18,7 +18,7 @@ profile: https://github.com/amberframework
 category: Security
 character: Beryl
 character_image: characters/beryl-id-social-preview.webp
-summary: "Mica reads everything that comes into an Amber app; Beryl decides who gets in and keeps the connection private, with TLS 1.3 written in Crystal. Meet the two crew members who share security."
+summary: "Mica reads everything that comes into an Amber app; Beryl keeps every connection private with TLS 1.3 written in Crystal, and will own who gets in. Meet the two crew members who share security."
 ---
 title: "Amber V2 Schemas Are Contracts the Framework Actually Enforces"
 file: blog/2026/08/13/amber-v2-executable-schema-contracts.md
