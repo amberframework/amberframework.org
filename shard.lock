@@ -2,13 +2,16 @@ version: 2.0
 shards:
   amber:
     git: https://github.com/amberframework/amber.git
-    version: 2.0.0-beta.5
+    version: 2.0.0-beta.10+git.commit.d291e0930dd22b14a2d10f75a9de063abb0e64e4
+    checksum: git-tree:fb4574c6b15b60357abd43ed0a1a8d7a0957e574
 
   asset_pipeline:
     git: https://github.com/amberframework/asset_pipeline.git
-    version: 0.37.0
+    version: 0.37.0+git.commit.9f54be45515324d43f5ea02cdf745a7e2c344137
+    checksum: git-tree:47c884c51cc63e62d04056bc160ab6c329e1946c
 
   markd:
     git: https://github.com/icyleaf/markd.git
-    version: 0.6.0
+    version: 0.6.0+git.commit.9db69c0aba807d6186903a0b5fcadc1450bc2be4
+    checksum: git-tree:826f602c7e861887313da11fedd03ffe62a9eaeb
 

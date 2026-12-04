@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+./scripts/check_amber_artwork.sh
+
 fail() {
   echo "Amber V2 preview check failed: $1" >&2
   exit 1
@@ -22,7 +24,6 @@ for asset in \
   app/assets/characters/amber-hero-desk-transparent-higgsfield.webp \
   app/assets/characters/amber-hero-desk-desktop-higgsfield.webp \
   app/assets/characters/amber-hero-desk-mobile-higgsfield.webp \
-  app/assets/characters/amber-frontier-higgsfield.webp \
   app/assets/characters/grant-records-warehouse-higgsfield.webp \
   app/assets/characters/gemma-file-logistics-higgsfield.webp \
   app/assets/characters/amber-id-original-studio.webp \
@@ -78,10 +79,10 @@ fi
 grep -F 'amber new my_app' src/views/home/index.ecr >/dev/null
 grep -F 'web is the default' src/views/home/index.ecr >/dev/null
 grep -F 'amber new field_app --type native' src/views/home/index.ecr >/dev/null
-grep -F 'Framework beta.5 · Aug 13, 2026 · CLI 2.0.6 · Aug 13, 2026' src/views/home/index.ecr >/dev/null
+grep -F 'beta.10</a> · Nov 7, 2026 · CLI 2.0.10 · Nov 7, 2026' src/views/home/index.ecr >/dev/null
 grep -F 'image_tag("brand/crys-mascot.svg"' src/views/home/index.ecr >/dev/null
 grep -F 'Crystal</strong> 1.20+ · latest stable recommended' src/views/home/index.ecr >/dev/null
-grep -F 'amber_cli</strong> 2.0.6 · Aug 13' src/views/home/index.ecr >/dev/null
+grep -F 'amber_cli</strong> 2.0.10 · Nov 7' src/views/home/index.ecr >/dev/null
 grep -F 'Linux native UI bindings remain frontier work' src/views/home/index.ecr >/dev/null
 grep -F 'image_tag("characters/amber-hero-desk-transparent-higgsfield.webp"' src/views/home/index.ecr >/dev/null
 grep -F 'asset_path("characters/amber-hero-desk-desktop-higgsfield.webp")' src/views/home/index.ecr >/dev/null
