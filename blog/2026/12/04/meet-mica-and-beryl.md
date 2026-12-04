@@ -1,8 +1,8 @@
 # Meet Mica and Beryl, Amber's security crew
 
 You open your logs after a quiet weekend and find two requests that stand
-out: one with a header far larger than any browser sends, and one that kept
-a worker busy for seconds on a single search. Both reached your app before
+out: one with a body built to make a parser work far harder than its size
+suggests, and one that kept a worker busy for seconds on a single search. Both reached your app before
 your code had a say. Before your code does anything useful with a request,
 two questions need good answers: what exactly is this, and who sent it?
 
@@ -54,14 +54,14 @@ TLS, written in Crystal with no OpenSSL linked, and her code is public at
 - **Client certificates.** An app can log in to Postgres or MySQL with a
   certificate instead of a password, and Beryl's TLS server can ask each
   client for one, which is how services inside one company often trust each
-  other. Amber will expose that as a setting.
+  other. Amber does not offer it as a setting yet.
 - **Speed.** In 58 measurements of her hashes, MACs, ciphers, key exchange
   and signatures, she matches or beats OpenSSL on Apple silicon, Linux on
   Arm and Linux on x86-64. The one gap is short AES-GCM messages on AMD EPYC
   9V45 processors. On a Mac, she also verifies certificate chains faster
   than OpenSSL (1.17 to 1.34×).
   [Mica's launch post](/blog/2026/12/04/meet-mica-amber-v2-apps-need-only-the-operating-system)
-  has the full table.
+  has the results by platform.
 - **Post-quantum key exchange, next release.** On Beryl's main branch she
   offers X25519MLKEM768 first, the hybrid key exchange Chrome and Cloudflare
   use, and falls back to X25519 when the other side does not know it. She

@@ -18,7 +18,7 @@ profile: https://github.com/amberframework
 category: Security
 character: Beryl
 character_image: characters/beryl-id-social-preview.webp
-summary: "Mica reads everything that comes into an Amber app; Beryl keeps every connection private with TLS 1.3 written in Crystal, and will own who gets in. Meet the two crew members who share security."
+summary: "Mica reads everything that comes into an Amber app; Beryl keeps your app's encrypted connections on TLS 1.3, written in Crystal, and will own who gets in. Meet the two crew members who share security."
 ---
 title: "Amber V2 Schemas Are Contracts the Framework Actually Enforces"
 file: blog/2026/08/13/amber-v2-executable-schema-contracts.md

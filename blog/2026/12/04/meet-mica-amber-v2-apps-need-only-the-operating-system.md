@@ -104,13 +104,15 @@ your existing code gets them without a change.
 We did not want to trade speed for independence, so each replacement had to
 be at least as fast as the C library it replaced, on all three platforms.
 On Linux we compared against the libraries Ubuntu 24.04 ships. On macOS we
-compared against current Homebrew builds, plus Apple's own zlib and iconv.
+compared against current releases: Homebrew's PCRE2, libyaml and OpenSSL,
+SQLite and Brotli built from their own sources, and Apple's own zlib and
+iconv.
 
 Each number below is the lowest result in that area for the platform: our
 speed divided by the C library's, so 1.00 means the same speed and anything
 above it means ours is faster. On macOS and Linux on Arm, a result is the
-median of repeated runs. On Linux x86-64, it is the median across the Intel
-Xeon and AMD EPYC machines GitHub gave us; encodings there were measured on
+median of repeated runs. On Linux x86-64, it is the median (for compression, the
+geometric mean) across the Intel Xeon and AMD EPYC machines GitHub gave us; encodings there were measured on
 Intel Xeon only. The next section lists single processors that read lower.
 
 | Area | Rows measured | macOS, Apple silicon | Linux, Arm | Linux, x86-64 |
@@ -184,7 +186,7 @@ from us:
   drawn a 9V45 machine to measure it on.
 - On one Xeon Platinum 8370C machine, deleting a SQLite row by its key read
   0.88 of libsqlite3's speed. That machine's timings jump between two levels
-  for both engines, and the other seven processors read 1.00 to 1.94.
+  for both engines, and the other eight processors we drew read 1.00 to 1.94.
 - On AMD EPYC 9V45 and 9V74 processors, streaming Brotli decompression of
   small files runs at 0.95 to 0.99 of libbrotli's speed.
 - On one Xeon 6973P-C machine, comparing two 256-bit BigInts read 0.95 of
