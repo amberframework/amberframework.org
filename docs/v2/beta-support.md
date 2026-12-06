@@ -9,7 +9,7 @@ description: "Supported platforms and feature boundaries for Amber 2.0.0-beta.5"
 
 **Status checked August 13, 2026.** Amber Framework `2.0.0-beta.5` and Amber
 CLI `2.0.6` are the coordinated database-backed web beta. Amber `1.5.0`
-remains the stable framework line.
+is the final 1.x release, and 1.x is hard deprecated.
 
 “Beta” describes the V2 framework release, not an expectation that ordinary
 web applications will be repeatedly rewritten. The supported path includes
@@ -95,7 +95,7 @@ must test against the server versions they deploy.
 - Asset Pipeline: `0.37.0` — published August 12, 2026
 - Grant: reviewed commit pinned by Amber CLI `2.0.6`
 - Micrate: `0.16.0-beta.1`, embedded and pinned by Amber CLI `2.0.6`
-- Amber stable framework: `1.5.0` — published August 1, 2026
+- Amber final 1.x release (deprecated): `1.5.0` — published August 1, 2026
 - Crystal: `>= 1.20.0, < 2.0`
 
 Generated applications pin the framework prerelease exactly. Do not replace it
