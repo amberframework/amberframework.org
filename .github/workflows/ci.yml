@@ -12,10 +12,13 @@ permissions:
 jobs:
   test:
     name: Test the reference application
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the site
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Refresh the package index
+        run: sudo apt-get update
 
       - name: Install Crystal
         uses: crystal-lang/install-crystal@d8ef131ecec0352ce0e39b81b0a6d95def58fe2f # v1
@@ -23,9 +26,7 @@ jobs:
           crystal: "1.21.0"
 
       - name: Install documentation audit tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
+        run: sudo apt-get install --yes ripgrep
 
       - name: Cache shards
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -72,7 +73,7 @@ jobs:
 
   container:
     name: Build the deployment image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the site
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

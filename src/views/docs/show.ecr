@@ -21,6 +21,8 @@
   </aside>
 
   <div class="docs-main">
+    <%= render(partial: "docs/_v1_deprecation_banner.ecr") %>
+
     <details class="docs-mobile-nav">
       <summary>Browse documentation</summary>
       <%= render(partial: "docs/_sidebar.ecr") %>
@@ -50,6 +52,7 @@
     </div>
     <p class="docs-tools-note">Read this page as HTML, Markdown, or structured JSON—or open the published Markdown with an AI assistant. Gemini receives the prompt through your clipboard because its signed-out page does not reliably prefill URL text; paste when the new tab opens. External assistants need the public site URL.</p>
 
+    <% unless @legacy_docs_notice %>
     <aside class="docs-guide-moment" aria-label="Amber guide note">
       <%= image_tag("characters/amber-chibi-hero-mark-v2.webp", width: "180", height: "180", alt: "Chibi Amber giving a peace sign") %>
       <div>
@@ -62,6 +65,7 @@
         <% end %>
       </div>
     </aside>
+    <% end %>
 
     <%= render(partial: "docs/_version_timeline.ecr") %>
 

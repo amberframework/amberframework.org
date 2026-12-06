@@ -1,0 +1,11 @@
+<% if notice = @legacy_docs_notice %>
+  <aside class="docs-deprecation-banner" role="note" aria-labelledby="docs-deprecation-heading" data-legacy-docs-notice>
+    <h2 id="docs-deprecation-heading">Amber 1.x is deprecated</h2>
+    <p>Amber 1.x no longer receives changes. 1.5.0 is the final 1.x release. New apps and all new work use Amber V2.</p>
+    <ul class="docs-deprecation-links">
+      <li><a href="<%= notice.v2_page_url %>">Read this page in the V2 docs</a></li>
+      <li><a href="<%= notice.v2_installation_url %>">Install Amber V2</a></li>
+      <li><a href="<%= notice.v2_migration_guide_url %>">Upgrade a 1.x app</a></li>
+    </ul>
+  </aside>
+<% end %>

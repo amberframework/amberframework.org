@@ -53,8 +53,8 @@ curl -fsSL https://crystal-lang.org/install.sh | sudo bash
 
 Then install Amber \(from source\)
 
-**Release note:** Amber `v1.5.0`, published August 1, 2026, is the current stable
-framework release. This page preserves the Amber 1.x generator and application
+**Release note:** Amber `v1.5.0`, published August 1, 2026, is the final
+Amber 1.x release, and 1.x is hard deprecated. This page preserves the Amber 1.x generator and application
 shape. Use the [V2 getting-started guide](/docs/v2/getting-started/) when testing
 the separate Amber CLI and V2 web template.
 

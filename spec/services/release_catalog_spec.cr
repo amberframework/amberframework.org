@@ -15,13 +15,14 @@ describe ReleaseCatalog do
     end
   end
 
-  it "keeps 1.5 current while preserving the dated V2 and legacy choices" do
+  it "defaults to V2 while preserving the dated, deprecated 1.x choices" do
     DocVersionConfig.reload
 
-    DocVersionConfig.default.id.should eq("v1.5")
+    DocVersionConfig.default.id.should eq("v2")
     DocVersionConfig.find("v2").try(&.release_date).should eq("2026-08-13")
     DocVersionConfig.find("v1.5").try(&.release_date).should eq("2026-08-01")
-    DocVersionConfig.find("v1.4.1").try(&.archived?).should be_true
+    DocVersionConfig.find("v1.5").try(&.deprecated?).should be_true
+    DocVersionConfig.find("v1.4.1").try(&.deprecated?).should be_true
     DocsScanner.find_page("v1.5", "guides/installation").try(&.content).to_s.should contain("git checkout v1.5.0")
     DocsScanner.find_page("v1.5", "getting-started").try(&.content).to_s.should contain("published August 1, 2026")
   end

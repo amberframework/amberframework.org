@@ -6,7 +6,7 @@
     <div>
       <p class="eyebrow">Release notes · synchronized from GitHub</p>
       <h1>Know what shipped.<br><em>And what beta means.</em></h1>
-      <p>GitHub Releases remains the source of truth. This page turns those records into a dated, readable map of the stable framework, V2 web beta, and standalone CLI.</p>
+      <p>GitHub Releases remains the source of truth. This page turns those records into a dated, readable map of the final 1.x framework release, the V2 web beta, and the standalone CLI.</p>
     </div>
     <div class="release-sync-card">
       <span>Last synchronized</span>
@@ -26,10 +26,10 @@
       <div class="release-choice-grid">
         <% if release = stable_release %>
           <article class="release-choice-card release-choice-stable">
-            <span class="release-status">Stable framework</span>
+            <span class="release-status">Final 1.x release (deprecated)</span>
             <h3><%= release.tag_name %></h3>
             <time datetime="<%= release.published_at %>"><%= release.published_on %></time>
-            <p>The conservative Amber 1.x line for existing applications, with current Crystal compatibility and maintenance corrections.</p>
+            <p>The last Amber 1.x release. Amber 1.x is hard deprecated and accepts no more changes; new apps use Amber V2, and the migration guide covers moving a 1.x app.</p>
             <a href="<%= release.url %>" target="_blank" rel="noopener">Read the official GitHub release →</a>
           </article>
         <% end %>

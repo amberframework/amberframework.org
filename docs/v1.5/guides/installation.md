@@ -24,8 +24,8 @@ Once you have these dependencies, You can build the `amber` tool from source:
 
 Download and install `amber`
 
-**Release note:** Amber `v1.5.0`, published August 1, 2026, is the current stable
-framework release. These instructions preserve the Amber 1.x toolchain; use the
+**Release note:** Amber `v1.5.0`, published August 1, 2026, is the final
+Amber 1.x release, and 1.x is hard deprecated. These instructions preserve the Amber 1.x toolchain; use the
 [V2 installation guide](/docs/v2/getting-started/installation) for the separate
 Amber CLI and V2 web template.
 
