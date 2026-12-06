@@ -64,6 +64,6 @@ describe LegacyDocsNotice do
     notice = LegacyDocsNotice.new(version!("v1.5"), "")
 
     notice.v2_installation_url.should eq("/docs/v2/getting-started/installation")
-    notice.v2_migration_guide_url.should eq("https://github.com/amberframework/amber/blob/v2-dev/docs/migration-guide.md")
+    notice.v2_migration_guide_url.should eq("/docs/v2/migration-guide")
   end
 end

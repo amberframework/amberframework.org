@@ -9,7 +9,7 @@ struct LegacyDocsNotice
   V2_VERSION_ID          = "v2"
   V2_DOCS_HOME_PATH      = "/docs/#{V2_VERSION_ID}"
   V2_INSTALLATION_PATH   = "/docs/#{V2_VERSION_ID}/getting-started/installation"
-  V2_MIGRATION_GUIDE_URL = "https://github.com/amberframework/amber/blob/v2-dev/docs/migration-guide.md"
+  V2_MIGRATION_GUIDE_URL = "/docs/v2/migration-guide"
 
   getter version : DocVersion
   getter page_path : String
