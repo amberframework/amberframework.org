@@ -2736,6 +2736,55 @@ pre {
 .gemini-icon { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: linear-gradient(145deg, #5b7cfa, #b45ee5 52%, #ef7b50); color: white; font-size: .78rem; line-height: 1; }
 .docs-tools-note { margin: 0 0 25px; color: var(--muted); font-size: .65rem; }
 
+.docs-deprecation-banner {
+  width: 100%;
+  margin: 0 0 22px;
+  padding: 16px 20px;
+  border: 1px solid var(--amber-400);
+  border-left: 6px solid var(--amber-600);
+  border-radius: 13px;
+  background: var(--amber-100);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.docs-deprecation-banner h2 {
+  margin: 0 0 6px;
+  color: var(--amber-800);
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.docs-deprecation-banner p {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.docs-deprecation-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+}
+
+.docs-deprecation-links a {
+  color: var(--amber-800);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.docs-deprecation-links a:hover,
+.docs-deprecation-links a:focus-visible {
+  color: var(--amber-700);
+}
+
 .docs-guide-moment {
   display: grid;
   align-items: center;

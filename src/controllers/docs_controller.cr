@@ -21,6 +21,7 @@ class DocsController < ApplicationController
   @is_inherited : Bool = false
   @page_badge : String? = nil
   @page_badge_class : String? = nil
+  @legacy_docs_notice : LegacyDocsNotice? = nil
 
   # Version timeline data
   alias TimelineEntry = NamedTuple(
@@ -80,6 +81,8 @@ class DocsController < ApplicationController
     unless @version
       raise Amber::Exceptions::RouteNotFound.new(request)
     end
+
+    @legacy_docs_notice = LegacyDocsNotice.for(@version, @path)
 
     # Find page using version-aware scanner
     @page = DocsScanner.find_page(@version_id, @path)

@@ -32,6 +32,13 @@ class DocVersion
     status == "archived"
   end
 
+  # Amber 1.x is hard deprecated. Every 1.x documentation set (v1, v1.5,
+  # v1.4.1, ...) is legacy whatever its status, so the answer comes from the
+  # version id rather than the configurable status.
+  def legacy_v1? : Bool
+    id == "v1" || id.starts_with?("v1.")
+  end
+
   # CSS class for status badge
   def status_class : String
     case status
@@ -138,8 +145,8 @@ end
 class VersionedDocPage
   property page : DocPage
   property version : DocVersion
-  property source_version : DocVersion  # The version where file actually exists
-  property is_inherited : Bool          # True if page comes from parent version
+  property source_version : DocVersion # The version where file actually exists
+  property is_inherited : Bool         # True if page comes from parent version
 
   def initialize(@page : DocPage, @version : DocVersion, @source_version : DocVersion)
     @is_inherited = version.id != source_version.id
