@@ -35,19 +35,22 @@ jobs:
 
       - name: Publish a changed snapshot
         run: |
+          branch=automation/release-snapshot
+          pending="$(git ls-remote --heads origin "refs/heads/$branch")"
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1"
+          if [ -n "$pending" ]; then
+            echo "[Review the pending snapshot]($link). It may be stale. Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name AgentC
+          git config user.email agent_c@agentc.consulting
           if git diff --quiet -- config/github_releases.json; then
             echo "Release notes are already current."
             exit 0
           fi
-          git config user.name "amberframework-release-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add config/github_releases.json
           git commit -m "docs: sync GitHub release notes"
-          branch=automation/release-snapshot
-          pending="$(git ls-remote --heads origin "refs/heads/$branch")"
-          if [ -z "$pending" ]; then
-            git switch -c "$branch"
-            git config push.autoSetupRemote true
-            git push
-          fi
-          echo "[Review the pending update]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1). Delete the review branch after merging or closing to allow the next snapshot." >> "$GITHUB_STEP_SUMMARY"
+          git switch -c "$branch"
+          git config push.autoSetupRemote true
+          git push
+          echo "[Review the pending snapshot]($link). Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
