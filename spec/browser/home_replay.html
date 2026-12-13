@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<!-- Rendered checks for the home page terminal replay. scripts/check_home_replay_rendered.sh
+<!-- Rendered checks for the home page terminal replay. The page's own start
+     (an IntersectionObserver when the demo scrolls into view) is not driven
+     here: headless Chrome under a virtual time budget does not deliver
+     intersections to frames on its own, so every case starts the replay with
+     the Replay button. scripts/check_home_replay_rendered.sh
      serves this file over a local HTTP port and opens it in a pinned headless Chrome as
      home_replay.html?base=<site URL>&motion=animated|reduced, once without and once with
      --force-prefers-reduced-motion. It loads the home page in frames at the layout edges,

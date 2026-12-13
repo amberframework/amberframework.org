@@ -655,7 +655,6 @@ pre {
   height: 500px;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 22px 25px;
   color: #f7ede4;
   font-family: var(--mono);
