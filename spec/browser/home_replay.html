@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!-- Rendered checks for the home page terminal replay. With ?only=automatic it
-     runs one case, the page's own start when the demo scrolls into view, which
-     needs the real clock: scripts/run_page_in_chrome.py opens it that way. The
+     runs two cases that need the real clock and real browser input, so
+     scripts/run_page_in_chrome.py opens it that way: the page's own start when
+     the demo scrolls into view, and a reader scrolling the screen with a mouse
+     wheel (the harness sets window.wheelRequest; the runner sends that wheel
+     through Chrome's input pipeline and sets window.wheelDone). The
      other cases run under a virtual time budget, where headless Chrome does not
      deliver intersections to frames on its own, so they start the replay with
      the Replay button. scripts/check_home_replay_rendered.sh
@@ -52,6 +55,7 @@ const cases = [
   {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
 ];
 const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view without clicking'};
+const wheelCase = {width: 1440, root: 24, before: 'scroll the screen with the mouse wheel'};
 const out = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const inside = (box, outer) => box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
@@ -191,6 +195,34 @@ async function runCase({width, root, resizeTo, before, start}) {
     const now = overflow();
     const wanted = before === 'scroll to the last position still counted in view' ? (now > 0 && now <= 1) : (now > 1 && now <= 2);
     if (!wanted) problems.push(`setup: after scrolling up ${by}px the last line overflows the screen by ${now.toFixed(3)}px`);
+  } else if (before === 'scroll the screen with the mouse wheel') {
+    // A reader scrolls with the wheel, touch or keys, not by setting
+    // scrollTop, so a screen that clips (overflow-y: hidden) would still pass
+    // the programmatic cases. Here the wheel comes from the browser itself.
+    const overflowY = win.getComputedStyle(screen).overflowY;
+    if (overflowY !== 'auto' && overflowY !== 'scroll') problems.push(`screen's overflow-y is "${overflowY}", so a reader cannot scroll it`);
+    if (screen.scrollHeight <= screen.clientHeight) problems.push(`setup: nothing to scroll (scrollHeight ${screen.scrollHeight}, clientHeight ${screen.clientHeight})`);
+    screen.focus();
+    if (doc.activeElement !== screen) problems.push('screen did not take keyboard focus');
+    screen.scrollIntoView({block: 'center'});
+    await delay(300);
+    const frameBox = frame.getBoundingClientRect();
+    const screenBox = screen.getBoundingClientRect();
+    const x = frameBox.left + screenBox.left + screenBox.width / 2;
+    const y = frameBox.top + screenBox.top + screenBox.height / 2;
+    if (y < 0 || y > window.innerHeight) problems.push(`setup: screen center at ${Math.round(y)}px is outside the window`);
+    if (screen.scrollTop === 0) problems.push('setup: screen already at the top before the wheel');
+    window.wheelDone = false;
+    window.wheelRequest = {x, y, deltaY: -3000};
+    for (let waited = 0; !window.wheelDone; waited += 100) {
+      if (waited > 10000) { problems.push('no browser wheel input arrived (this case needs scripts/run_page_in_chrome.py)'); break; }
+      await delay(100);
+    }
+    for (let waited = 0; waited < 2000 && screen.scrollTop > 0; waited += 100) await delay(100);
+    topBeforeResize = screen.scrollTop;
+    if (!inside(doc.querySelector('[data-terminal-line]').getBoundingClientRect(), screen.getBoundingClientRect())) {
+      problems.push(`a mouse wheel over the screen did not bring the first command into view (scrollTop ${screen.scrollTop})`);
+    }
   } else if (before === 'scroll the screen to the top') {
     screen.scrollTop = 0;
     // As with resize below, headless Chrome under a virtual time budget does
@@ -232,7 +264,7 @@ async function runCase({width, root, resizeTo, before, start}) {
     const blocker = await waitVisible(node, visibilityStop);
     if (blocker) problems.push(`${label} is not visible: hidden by ${blocker}`);
   }
-  if (before === 'scroll the screen to the top' || before === 'scroll the last line just out of view' || before === 'scroll one pixel past that position') {
+  if (before === 'scroll the screen to the top' || before === 'scroll the screen with the mouse wheel' || before === 'scroll the last line just out of view' || before === 'scroll one pixel past that position') {
     if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
   } else if (!inside(ready.getBoundingClientRect(), box) || !inside(url.getBoundingClientRect(), box)) {
     const last = ready.getBoundingClientRect();
@@ -249,7 +281,7 @@ const show = (finished) => {
   document.getElementById('result').textContent = out.join('\n') + (finished ? '\nDONE' : '');
 };
 (async () => {
-  for (const testCase of (only === 'automatic' ? [automaticCase] : cases)) {
+  for (const testCase of (only === 'automatic' ? [automaticCase, wheelCase] : cases)) {
     try {
       await runCase(testCase);
     } catch (error) {

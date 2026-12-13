@@ -5,7 +5,11 @@ Usage: python3 -I scripts/run_page_in_chrome.py CHROME URL TIMEOUT_SECONDS [redu
 With "reduced", Chrome reports prefers-reduced-motion: reduce.
 
 The page writes its result into <pre id="result"> and ends it with a line
-DONE. Unlike --dump-dom with a virtual time budget, the page runs on the real
+DONE. When the page sets window.wheelRequest = {x, y, deltaY}, this runner
+sends a mouse wheel at that point through Chrome's input pipeline
+(Input.dispatchMouseEvent), clears the request and sets window.wheelDone, so
+the page can check scrolling a reader does, not only scrolling a script does.
+Unlike --dump-dom with a virtual time budget, the page runs on the real
 clock, so the browser renders frames and delivers intersection, resize and
 scroll events by itself. Chrome is driven over --remote-debugging-pipe
 (JSON messages ending in NUL on file descriptors 3 and 4), so no library is
@@ -87,7 +91,17 @@ def run(profile):
         call("Page.navigate", {"url": url}, session)
         result = ""
         while time.monotonic() < deadline:
-            time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+            time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
+            request = call("Runtime.evaluate", {
+                "expression": "JSON.stringify(window.wheelRequest || null)",
+                "returnByValue": True}, session)["result"].get("value", "null")
+            wheel = json.loads(request or "null")
+            if wheel:
+                call("Runtime.evaluate", {"expression": "window.wheelRequest = null"}, session)
+                call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": wheel["x"], "y": wheel["y"]}, session)
+                call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": wheel["x"], "y": wheel["y"],
+                                                  "deltaX": 0, "deltaY": wheel["deltaY"]}, session)
+                call("Runtime.evaluate", {"expression": "window.wheelDone = true"}, session)
             result = call("Runtime.evaluate", {
                 "expression": "(document.getElementById('result') || {}).textContent || ''",
                 "returnByValue": True}, session)["result"].get("value", "")

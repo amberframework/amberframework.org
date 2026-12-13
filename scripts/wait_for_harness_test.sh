@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks scripts/wait_for_harness.sh fails with its specific message, and in
 # bounded time, when the server exits early, when it never reports a port, when the port's listener accepts
-# connections but never answers (all tries used up), and when the page is
-# missing; that the server never takes a port another listener holds; and that
+# connections but never answers, and when the page is missing, counting the
+# requests so all ten tries are proved used; that a server first answering on
+# the tenth try passes and one refusing ten times fails; that the server never takes a port another listener holds; and that
 # it prints the base URL for a working server.
 set -euo pipefail
 
@@ -43,8 +44,40 @@ open(sys.argv[1], "w").write(str(s.getsockname()[1]))
 held = []
 while True:
     connection, _ = s.accept(); held.append(connection)
-' "$work/silent-port" & pids+=($!)
+    open(sys.argv[2], "w").write(str(len(held)))
+' "$work/silent-port" "$work/silent-count" & pids+=($!)
 expect "listener never answers" 1 "harness page at http://127.0.0.1:$(sleep 1; cat "$work/silent-port")/home_replay.html did not answer with success in 10 tries" "${pids[1]}" "$work/silent-port"
+[ "$(cat "$work/silent-count")" = 10 ] || fail "listener never answers: $(cat "$work/silent-count") requests, want 10"
+
+# A server that refuses the first REFUSE requests with 503 and answers the
+# rest with 200, counting every request: success on the tenth and last try
+# passes, and ten refusals use up all ten tries.
+counting_server() {
+  python3 -I -c '
+import http.server, sys
+refuse, port_file, count_file = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+seen = [0]
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        seen[0] += 1
+        open(count_file, "w").write(str(seen[0]))
+        self.send_response(503 if seen[0] <= refuse else 200)
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+open(port_file, "w").write(str(server.server_address[1]))
+server.serve_forever()
+' "$@" &
+}
+counting_server 9 "$work/tenth-port" "$work/tenth-count"; tenth_pid=$!; pids+=($tenth_pid)
+sleep 1
+expect "success on the tenth try" 0 "http://127.0.0.1:$(cat "$work/tenth-port")" "$tenth_pid" "$work/tenth-port"
+[ "$(cat "$work/tenth-count")" = 10 ] || fail "success on the tenth try: $(cat "$work/tenth-count") requests, want 10"
+counting_server 10 "$work/refused-port" "$work/refused-count"; refused_pid=$!; pids+=($refused_pid)
+sleep 1
+expect "ten refusals" 1 "harness page at http://127.0.0.1:$(cat "$work/refused-port")/home_replay.html did not answer with success in 10 tries" "$refused_pid" "$work/refused-port"
+[ "$(cat "$work/refused-count")" = 10 ] || fail "ten refusals: $(cat "$work/refused-count") requests, want 10"
 
 # An occupied port: while the silent listener above holds its port, the
 # harness server must pick a different port and serve the page itself.
@@ -59,12 +92,12 @@ expect "occupied port" 0 "http://127.0.0.1:$(cat "$work/beside-port")" "$beside_
 mkdir -p "$work/empty"
 python3 -I "$scripts/serve_harness.py" "$work/empty" "$work/empty-port" >/dev/null 2>&1 & pids+=($!)
 sleep 1
-expect "page missing" 1 "harness page at http://127.0.0.1:$(cat "$work/empty-port")/home_replay.html did not answer with success in 10 tries" "${pids[3]}" "$work/empty-port"
+expect "page missing" 1 "harness page at http://127.0.0.1:$(cat "$work/empty-port")/home_replay.html did not answer with success in 10 tries" "${pids[5]}" "$work/empty-port"
 
 # The real harness.
 python3 -I "$scripts/serve_harness.py" "$scripts/../spec/browser" "$work/real-port" >/dev/null 2>&1 & pids+=($!)
 sleep 1
-expect "working server" 0 "http://127.0.0.1:$(cat "$work/real-port")" "${pids[4]}" "$work/real-port"
+expect "working server" 0 "http://127.0.0.1:$(cat "$work/real-port")" "${pids[6]}" "$work/real-port"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures harness startup case(s) failed" >&2

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs spec/browser/home_replay.html against a running site in headless
 # Chrome, once with the animation and once with reduced motion (virtual time),
-# then its automatic-start case in real time the same two ways, and fails on
+# then its two real-clock cases (the automatic start and a reader's mouse
+# wheel, driven by scripts/run_page_in_chrome.py) the same two ways, and fails on
 # any FAIL line or when the checks do not finish. The harness is served from
 # a port this run owns (scripts/serve_harness.py); --disable-web-security, in a throwaway profile, lets it
 # read the site's frames.
