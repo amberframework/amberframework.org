@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks that scripts/run_page_in_chrome.py gives up on a browser that keeps
-# its debugging pipe open without answering: it must exit 1 within its
-# deadline and name the request it was waiting on.
+# Checks that both ways the rendered check runs Chrome give up on a browser
+# that never answers: scripts/run_page_in_chrome.py must exit 1 within its
+# deadline and name the request it was waiting on, and scripts/with_deadline.sh
+# (around the virtual-time runs) must kill it and exit 124.
 set -euo pipefail
 
 work="$(mktemp -d)"
@@ -19,4 +20,18 @@ if [ "$status" -ne 1 ] || [ "$output" != "FAIL no reply to Target.createTarget b
   echo "run_page_in_chrome.py did not give up on a silent browser: status $status after ${elapsed}s, output: $output" >&2
   exit 1
 fi
-echo "run_page_in_chrome.py gives up on a silent browser within its deadline"
+started=$SECONDS
+status=0
+"$(dirname "$0")/with_deadline.sh" 2 "$silent_browser" 2>/dev/null || status=$?
+elapsed=$((SECONDS - started))
+if [ "$status" -ne 124 ] || [ "$elapsed" -gt 10 ]; then
+  echo "with_deadline.sh did not stop a silent browser: status $status after ${elapsed}s" >&2
+  exit 1
+fi
+status=0
+"$(dirname "$0")/with_deadline.sh" 5 true || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "with_deadline.sh changed a finished command's status to $status" >&2
+  exit 1
+fi
+echo "run_page_in_chrome.py and with_deadline.sh give up on a silent browser within their deadlines"
