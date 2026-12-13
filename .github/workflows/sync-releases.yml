@@ -43,8 +43,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add config/github_releases.json
           git commit -m "docs: sync GitHub release notes"
-          branch="automation/review-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git switch -c "$branch"
-          git config push.autoSetupRemote true
-          git push
-          echo "[Review the update]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          branch=automation/release-snapshot
+          pending="$(git ls-remote --heads origin "refs/heads/$branch")"
+          if [ -z "$pending" ]; then
+            git switch -c "$branch"
+            git config push.autoSetupRemote true
+            git push
+          fi
+          echo "[Review the pending update]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1). Delete the review branch after merging or closing to allow the next snapshot." >> "$GITHUB_STEP_SUMMARY"

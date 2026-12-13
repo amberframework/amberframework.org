@@ -19,15 +19,74 @@ jobs:
         shell: ruby {0}
         run: |
           require 'yaml'
+          require 'tmpdir'
+          require 'open3'
           workflow = YAML.safe_load(File.read('.github/workflows/sync-releases.yml'))
           events = workflow['on'] || workflow.fetch(true)
-          abort 'Unexpected publishing triggers' unless events.keys.sort == ["schedule", "workflow_dispatch"]
+          abort 'Unexpected publishing triggers' unless events == {"workflow_dispatch"=>nil, "schedule"=>[{"cron"=>"17 */6 * * *"}]}
           abort 'Use empty workflow permissions' unless workflow.fetch('permissions') == {}
-          job = workflow.fetch('jobs').fetch('sync')
+          jobs = workflow.fetch('jobs')
+          abort 'Unexpected job' unless jobs.keys == ['sync']
+          job = jobs.fetch('sync')
           abort 'Check publishing access' unless job.fetch('permissions') == {"contents"=>"write"}
           steps = job.fetch('steps')
           actions = steps.map { |step| step['uses'] }.compact
-          abort 'Expected pinned actions' unless actions.length >= 2 && actions.all? { |action| action.match?(/@[0-9a-f]{40}\z/) }
-          commands = steps.map { |step| step['run'] }.compact.join("\n")
-          abort 'Prepare a review branch' unless commands.include?('git switch -c "$branch"') && commands.include?('compare/$branch?expand=1')
-          abort 'Check push destination' unless commands.lines.grep(/^\s*git push\b/).map(&:strip) == ['git push']
+          names = actions.map { |action| action.sub(/@[0-9a-f]{40}\z/, '') }
+          abort 'Check action names and pins' unless names == ["actions/checkout", "crystal-lang/install-crystal"]
+          block = <<~'COMMANDS'
+            branch=automation/release-snapshot
+            pending="$(git ls-remote --heads origin "refs/heads/$branch")"
+            if [ -z "$pending" ]; then
+              git switch -c "$branch"
+              git config push.autoSetupRemote true
+              git push
+            fi
+            echo "[Review the pending update]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1). Delete the review branch after merging or closing to allow the next snapshot." >> "$GITHUB_STEP_SUMMARY"
+          COMMANDS
+          scripts = steps.map { |step| step['run'] }.compact
+          abort 'Check branch creation and push order' unless scripts.count { |s| s.rstrip.end_with?(block.rstrip) } == 1
+          abort 'Check push count' unless scripts.join("\n").scan(/\bgit\s+push\b/).length == 1
+
+          # Exercise the review commands with a local bare origin.
+          Dir.mktmpdir do |tmp|
+            Dir.chdir(tmp) do
+              def git(*args)
+                output, status = Open3.capture2e('git', *args)
+                abort output unless status.success?
+                output.strip
+              end
+              git('init', '--bare', 'origin.git')
+              git('init', '-b', 'main', 'work')
+              Dir.chdir('work') do
+                git('config', 'user.name', 'AgentC')
+                git('config', 'user.email', 'agent_c@agentc.consulting')
+                git('remote', 'add', 'origin', File.join(tmp, 'origin.git'))
+                git('config', 'push.autoSetupRemote', 'true')
+                File.write('README.md', 'Release fixture')
+                git('add', 'README.md')
+                git('commit', '-m', 'Base')
+                git('push')
+                base = git('rev-parse', 'HEAD')
+                File.write('generated', 'snapshot')
+                git('add', 'generated')
+                git('commit', '-m', 'Update')
+                update = git('rev-parse', 'HEAD')
+                env = {'GITHUB_RUN_ID'=>'83', 'GITHUB_RUN_ATTEMPT'=>'1', 'GITHUB_STEP_SUMMARY'=>'summary',
+                       'GITHUB_SERVER_URL'=>'https://github.com', 'GITHUB_REPOSITORY'=>'example/site'}
+                abort 'Publish failed' unless system(env, 'bash', '-eu', '-c', block)
+                branch = 'automation/release-snapshot'
+                abort 'Default changed' unless git('ls-remote','origin','refs/heads/main').split.first == base
+                abort 'Review branch missing' unless git('ls-remote','origin',"refs/heads/#{branch}").split.first == update
+                abort 'Missing comparison' unless File.read('summary').include?("/compare/#{branch}?expand=1")
+                # A fresh checkout with another timestamp must preserve the pending review.
+                git('switch', '--detach', base)
+                File.write('generated', 'snapshot with another timestamp')
+                git('add', 'generated')
+                git('commit', '-m', 'Refresh')
+                env['GITHUB_RUN_ID'] = '84'
+                abort 'Repeat failed' unless system(env, 'bash', '-eu', '-c', block)
+                remote = git('ls-remote','--heads','origin').lines.map(&:split).to_h
+                abort 'Unexpected branch change' unless remote == {base=>'refs/heads/main',update=>"refs/heads/#{branch}"}
+              end
+            end
+          end
