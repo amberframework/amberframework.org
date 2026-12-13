@@ -1,0 +1,33 @@
+name: Publishing policy
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sync-releases.yml
+      - .github/workflows/publishing-policy.yml
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the publishing workflow
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          workflow = YAML.safe_load(File.read('.github/workflows/sync-releases.yml'))
+          events = workflow['on'] || workflow.fetch(true)
+          abort 'Unexpected publishing triggers' unless events.keys.sort == ["schedule", "workflow_dispatch"]
+          abort 'Use empty workflow permissions' unless workflow.fetch('permissions') == {}
+          job = workflow.fetch('jobs').fetch('sync')
+          abort 'Check publishing access' unless job.fetch('permissions') == {"contents"=>"write"}
+          steps = job.fetch('steps')
+          actions = steps.map { |step| step['uses'] }.compact
+          abort 'Expected pinned actions' unless actions.length >= 2 && actions.all? { |action| action.match?(/@[0-9a-f]{40}\z/) }
+          commands = steps.map { |step| step['run'] }.compact.join("\n")
+          abort 'Prepare a review branch' unless commands.include?('git switch -c "$branch"') && commands.include?('compare/$branch?expand=1')
+          abort 'Check push destination' unless commands.lines.grep(/^\s*git push\b/).map(&:strip) == ['git push']
