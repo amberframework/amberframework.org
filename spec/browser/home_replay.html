@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- Rendered checks for the home page terminal replay, run by
+     scripts/check_home_replay_rendered.sh in a pinned headless Chrome. Opened
+     from file:// with ?base=<site URL>&motion=animated|reduced; it loads the
+     home page in iframes at the layout edges, completes the replay, and writes
+     one PASS or FAIL line per case into #result. -->
+<html>
+<head><meta charset="utf-8"><title>home replay checks</title></head>
+<body>
+<pre id="result"></pre>
+<script>
+const params = new URLSearchParams(location.search);
+const base = params.get('base');
+const motion = params.get('motion') || 'animated';
+const expected = [
+  'brew tap crimson-knight/agent-crystal',
+  'brew tap amberframework/amber_cli',
+  'brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli',
+  'brew install amberframework/amber_cli/amber_cli'
+];
+// [width, root font px, width after completion or null]. 320 is the site's
+// minimum; 620/621 and 1060/1061 sit on both sides of the two breakpoints;
+// 18px and 20px roots stand for enlarged browser text.
+const cases = [
+  [320, 16, null], [620, 16, null], [621, 16, null], [1060, 16, null],
+  [1061, 16, null], [1440, 16, null], [1440, 18, null], [1440, 20, null],
+  [390, 20, null], [1060, 20, 1440]
+];
+const out = [];
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const loadFrame = (width) => new Promise((resolve) => {
+  const frame = document.createElement('iframe');
+  frame.style.width = width + 'px';
+  frame.style.height = '1600px';
+  frame.onload = () => resolve(frame);
+  frame.src = base;
+  document.body.appendChild(frame);
+});
+
+async function runCase([width, rootPx, resizeTo]) {
+  const name = `${motion} ${width}px root ${rootPx}px` + (resizeTo ? ` then ${resizeTo}px` : '');
+  const frame = await loadFrame(width);
+  const doc = frame.contentDocument;
+  doc.documentElement.style.fontSize = rootPx + 'px';
+  const demo = doc.querySelector('[data-terminal-demo]');
+  const screen = doc.querySelector('[data-terminal-screen]');
+  await delay(500);
+  doc.querySelector('[data-terminal-replay]').click();
+  for (let waited = 0; demo.dataset.terminalState !== 'complete'; waited += 250) {
+    if (waited > 120000) { out.push(`FAIL ${name}: replay never completed`); frame.remove(); return; }
+    await delay(250);
+  }
+  if (resizeTo) {
+    frame.style.width = resizeTo + 'px';
+    // A browser sends the page a resize event when its viewport changes.
+    // Headless Chrome under a virtual time budget does not run the frame's
+    // rendering steps on its own, so the harness sends that event itself.
+    await delay(100);
+    frame.contentWindow.dispatchEvent(new Event('resize'));
+    await delay(500);
+  }
+  const problems = [];
+  const shown = [...doc.querySelectorAll('[data-terminal-line] [data-terminal-output]')]
+    .slice(0, 4).map((node) => node.textContent);
+  if (JSON.stringify(shown) !== JSON.stringify(expected)) problems.push('first four shown: ' + JSON.stringify(shown));
+  const box = screen.getBoundingClientRect();
+  const last = doc.querySelector('.terminal-line-ready').getBoundingClientRect();
+  if (last.top < box.top || last.bottom > box.bottom) problems.push(`last line at ${Math.round(last.top - box.top)}..${Math.round(last.bottom - box.top)} outside screen 0..${Math.round(box.height)}`);
+  screen.scrollTop = 0;
+  const first = doc.querySelector('[data-terminal-line]').getBoundingClientRect();
+  if (first.top < box.top || first.bottom > box.bottom) problems.push('first command not reachable by scrolling to the top');
+  if (screen.tabIndex !== 0) problems.push('screen cannot take keyboard focus');
+  out.push(problems.length ? `FAIL ${name}: ${problems.join('; ')}` : `PASS ${name}`);
+  frame.remove();
+}
+
+const show = (finished) => {
+  document.getElementById('result').textContent = out.join('\n') + (finished ? '\nDONE' : '');
+};
+(async () => {
+  for (const testCase of cases) {
+    try {
+      await runCase(testCase);
+    } catch (error) {
+      out.push(`FAIL ${motion} ${testCase.join('/')}: ${error}`);
+    }
+    show(false);
+  }
+  show(true);
+})();
+</script>
+</body>
+</html>

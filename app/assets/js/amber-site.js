@@ -305,14 +305,32 @@
     // terminal does, whatever the window width or the reader's font size.
     // Lines not yet written still take their space, so this follows the
     // line rather than jumping to the bottom of the screen.
+    // The line being followed, and whether the reader has scrolled the
+    // screen themselves (then a layout change leaves their position alone).
+    let followedLine = null;
+    let readerScrolled = false;
     const followLine = (line) => {
       if (!terminalScreen || !line) return;
+      followedLine = line;
       const screenBox = terminalScreen.getBoundingClientRect();
       const lineBox = line.getBoundingClientRect();
       const bottomPadding = parseFloat(window.getComputedStyle(terminalScreen).paddingBottom) || 0;
       const overflow = lineBox.bottom - (screenBox.bottom - bottomPadding);
       if (overflow > 0) terminalScreen.scrollTop += overflow;
     };
+    if (terminalScreen) {
+      ['wheel', 'touchmove', 'keydown'].forEach((type) => {
+        terminalScreen.addEventListener(type, () => { readerScrolled = true; }, {passive: true});
+      });
+      // The screen changes height between layouts (it grows with its content
+      // below 1060px and is fixed above), so follow the line again after a
+      // resize unless the reader has scrolled.
+      const refollow = () => {
+        if (!readerScrolled) followLine(followedLine);
+      };
+      window.addEventListener('resize', refollow, {passive: true});
+      if ('ResizeObserver' in window) new ResizeObserver(refollow).observe(terminalScreen);
+    }
     const spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
     let timers = [];
     let runId = 0;
@@ -339,6 +357,8 @@
         if (state) state.textContent = line.classList.contains('terminal-line-ready') ? '◆' : '⠋';
       });
       if (terminalScreen) terminalScreen.scrollTop = 0;
+      followedLine = null;
+      readerScrolled = false;
       return wasOpen;
     };
 
