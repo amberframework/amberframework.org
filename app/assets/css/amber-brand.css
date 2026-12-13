@@ -3576,7 +3576,7 @@ pre {
   .section, .demo-section { padding-block: 72px; }
   .section-heading h2 { font-size: 2.85rem; }
   .build-demo { margin-inline: -8px; padding: 8px; }
-  .terminal-screen { min-height: 440px; height: 440px; padding: 18px; font-size: 0.66rem; }
+  .terminal-screen { min-height: 440px; height: auto; padding: 18px; font-size: 0.66rem; }
   .generated-app-page { min-height: 350px; padding: 0; }
   .terminal-title { display: none; }
   .terminal-controls { gap: 5px; }

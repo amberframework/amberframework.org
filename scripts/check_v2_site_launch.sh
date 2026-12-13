@@ -24,9 +24,18 @@ test -s src/views/home/sponsors.ecr
 grep -F 'version: 2.0.0-beta.5' shard.yml
 grep -F '2.0.0-beta.5' docs/v2/getting-started/installation.md
 grep -F 'brew install amberframework/amber_cli/amber_cli' src/views/home/index.ecr
-grep -F 'data-terminal-text="brew tap crimson-knight/agent-crystal"' src/views/home/index.ecr
-grep -F 'data-terminal-text="brew tap amberframework/amber_cli"' src/views/home/index.ecr
-grep -F 'data-terminal-text="brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli"' src/views/home/index.ecr
+# The replay types its commands in document order, so the Homebrew 7 tap and
+# trust lines must come first, in this order, before the install line.
+replay_commands="$(sed -n 's/.*data-terminal-mode="typed" data-terminal-text="\([^"]*\)".*/\1/p' src/views/home/index.ecr | head -n 4)"
+expected_commands="brew tap crimson-knight/agent-crystal
+brew tap amberframework/amber_cli
+brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli
+brew install amberframework/amber_cli/amber_cli"
+if [ "$replay_commands" != "$expected_commands" ]; then
+  echo "The home page replay must type the two taps, the trust line and the install line first, in that order. It types:" >&2
+  echo "$replay_commands" >&2
+  exit 1
+fi
 grep -F 'Installed amber and amber-lsp' src/views/home/index.ecr
 grep -F 'amber new my_app' src/views/home/index.ecr
 grep -F 'the web app starts with Grant, SQLite, ECR' src/views/home/index.ecr
