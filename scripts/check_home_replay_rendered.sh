@@ -39,6 +39,7 @@ for motion in animated reduced; do
 done
 
 # The page's own start needs the real clock (see scripts/run_page_in_chrome.py).
+"$root/scripts/run_page_in_chrome_test.sh"
 for motion in animated reduced; do
   extra_arg=""
   if [ "$motion" = reduced ]; then extra_arg=reduced; fi
