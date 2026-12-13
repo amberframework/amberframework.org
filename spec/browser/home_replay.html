@@ -55,6 +55,23 @@ const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view 
 const out = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const inside = (box, outer) => box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
+// Names the first node, from el up to stop (exclusive; null means the page
+// root), that hides el by computed opacity below 1, visibility, or display;
+// null when el is fully visible.
+const hiddenBy = (el, stop) => {
+  for (let node = el; node && node.nodeType === 1 && node !== stop; node = node.parentElement) {
+    const style = node.ownerDocument.defaultView.getComputedStyle(node);
+    if (parseFloat(style.opacity) < 0.99 || style.visibility !== 'visible' || style.display === 'none') {
+      return `${node.tagName.toLowerCase()}.${[...node.classList].join('.')} (opacity ${style.opacity}, visibility ${style.visibility}, display ${style.display})`;
+    }
+  }
+  return null;
+};
+// Waits up to two seconds of page time for reveal transitions to finish.
+const waitVisible = async (el, stop) => {
+  for (let tries = 0; tries < 20 && hiddenBy(el, stop); tries++) await delay(100);
+  return hiddenBy(el, stop);
+};
 
 const loadFrame = (width) => new Promise((resolve) => {
   const frame = document.createElement('iframe');
@@ -206,6 +223,14 @@ async function runCase({width, root, resizeTo, before, start}) {
   const url = ready.querySelector('[data-terminal-url]');
   if (readyText !== 'Listening at' || url.textContent !== 'http://localhost:3000') {
     problems.push(`last line reads "${readyText} ${url.textContent}"`);
+  }
+  // Virtual time never delivers the IntersectionObserver that reveals the demo
+  // container itself, so those cases check everything inside it. The real-clock
+  // automatic case checks every ancestor to the page root.
+  const visibilityStop = start === automaticCase.start ? null : demo;
+  for (const [label, node] of [['last line', ready], ['URL', url]]) {
+    const blocker = await waitVisible(node, visibilityStop);
+    if (blocker) problems.push(`${label} is not visible: hidden by ${blocker}`);
   }
   if (before === 'scroll the screen to the top' || before === 'scroll the last line just out of view' || before === 'scroll one pixel past that position') {
     if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
