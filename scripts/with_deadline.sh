@@ -4,10 +4,14 @@
 # exits 124, as coreutils timeout does (macOS has no timeout command).
 # Otherwise exits with the command's own status. Perl's alarm does the timing,
 # so no watchdog process outlives the command.
-# Usage: scripts/with_deadline.sh SECONDS COMMAND [ARG...]   (SECONDS: 1 to 86400; anything else exits 2)
+# Usage: scripts/with_deadline.sh SECONDS COMMAND [ARG...]   (SECONDS: 1 to 86400; anything else, or a missing command, exits 2)
 set -euo pipefail
 
-seconds="${1:?usage: scripts/with_deadline.sh SECONDS COMMAND [ARG...]}"
+if [ "$#" -lt 2 ]; then
+  echo "usage: scripts/with_deadline.sh SECONDS COMMAND [ARG...]" >&2
+  exit 2
+fi
+seconds="$1"
 shift
 # Perl's alarm treats 0 as "no timer", so only a whole number of seconds from
 # 1 to 86400 (one day) is accepted.

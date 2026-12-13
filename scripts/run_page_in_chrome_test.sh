@@ -56,15 +56,16 @@ status=0
 "$scripts/with_deadline.sh" 5 sh -c 'exit 3' || status=$?
 [ "$status" -eq 3 ] || fail "with_deadline.sh changed a finished command's status 3 to $status"
 
-# Deadline bounds: 1 and 86400 are accepted; 0 (which would switch the timer
-# off), 86401, a non-number, a fraction and an overflowing number are refused
-# with status 2 before the command runs.
+# Deadline bounds: 1 and 86400 are accepted; an empty value, 0 (which would
+# switch the timer off), 86401, a non-number, a fraction and an overflowing
+# number are refused with status 2 before the command runs, and so is a call
+# with no command.
 for seconds in 1 86400; do
   status=0
   "$scripts/with_deadline.sh" "$seconds" true || status=$?
   [ "$status" -eq 0 ] || fail "with_deadline.sh refused the valid deadline $seconds (status $status)"
 done
-for seconds in 0 86401 abc 1.5 99999999999999999999; do
+for seconds in '' 0 86401 abc 1.5 99999999999999999999; do
   status=0
   message="$("$scripts/with_deadline.sh" "$seconds" touch "$work/ran" 2>&1)" || status=$?
   expected="with_deadline.sh: SECONDS must be a whole number from 1 to 86400, got '${seconds}'"
@@ -72,6 +73,11 @@ for seconds in 0 86401 abc 1.5 99999999999999999999; do
     fail "with_deadline.sh and the deadline '$seconds': status $status, message: $message"
   fi
 done
+status=0
+message="$("$scripts/with_deadline.sh" 5 2>&1)" || status=$?
+if [ "$status" -ne 2 ] || [ "$message" != "usage: scripts/with_deadline.sh SECONDS COMMAND [ARG...]" ]; then
+  fail "with_deadline.sh with no command: status $status, message: $message"
+fi
 
 if pgrep -f "$marker" >/dev/null; then
   fail "stand-in browsers still running: $(pgrep -fl "$marker" | tr '\n' ' ')"
