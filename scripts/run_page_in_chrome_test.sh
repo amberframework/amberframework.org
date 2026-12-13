@@ -6,7 +6,8 @@
 #   open, which must be killed along with it;
 # - run_page_virtual_time.sh against a browser that prints a passing result
 #   and then stalls, which must still fail;
-# and that with_deadline.sh keeps a finished command's exit status.
+# that with_deadline.sh keeps a finished command's exit status; and that it
+# accepts only deadlines from 1 to 86400 seconds.
 set -euo pipefail
 
 scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -54,6 +55,23 @@ fi
 status=0
 "$scripts/with_deadline.sh" 5 sh -c 'exit 3' || status=$?
 [ "$status" -eq 3 ] || fail "with_deadline.sh changed a finished command's status 3 to $status"
+
+# Deadline bounds: 1 and 86400 are accepted; 0 (which would switch the timer
+# off), 86401, a non-number, a fraction and an overflowing number are refused
+# with status 2 before the command runs.
+for seconds in 1 86400; do
+  status=0
+  "$scripts/with_deadline.sh" "$seconds" true || status=$?
+  [ "$status" -eq 0 ] || fail "with_deadline.sh refused the valid deadline $seconds (status $status)"
+done
+for seconds in 0 86401 abc 1.5 99999999999999999999; do
+  status=0
+  message="$("$scripts/with_deadline.sh" "$seconds" touch "$work/ran" 2>&1)" || status=$?
+  expected="with_deadline.sh: SECONDS must be a whole number from 1 to 86400, got '${seconds}'"
+  if [ "$status" -ne 2 ] || [ "$message" != "$expected" ] || [ -e "$work/ran" ]; then
+    fail "with_deadline.sh and the deadline '$seconds': status $status, message: $message"
+  fi
+done
 
 if pgrep -f "$marker" >/dev/null; then
   fail "stand-in browsers still running: $(pgrep -fl "$marker" | tr '\n' ' ')"

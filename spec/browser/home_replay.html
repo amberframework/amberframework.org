@@ -43,6 +43,12 @@ const cases = [
   // position is kept).
   {width: 1440, root: 24, resizeTo: 1920, before: 'scroll up 10px'},
   {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the last line just out of view'},
+  // The exact edge: the page counts a line that reaches up to 1px past the
+  // screen as still in view. Scroll up by the most whole pixels that keep the
+  // overflow within 1px (it keeps following), and by one pixel more (the
+  // reader's position is kept).
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll to the last position still counted in view'},
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll one pixel past that position'},
   {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
 ];
 const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view without clicking'};
@@ -157,6 +163,17 @@ async function runCase({width, root, resizeTo, before, start}) {
     topBeforeResize = screen.scrollTop;
     const stillInView = inside(readyBox(), screen.getBoundingClientRect());
     if (stillInView !== (before === 'scroll up 10px')) problems.push(`setup: after scrolling up ${by}px the last line is ${stillInView ? 'in' : 'out of'} view`);
+  } else if (before === 'scroll to the last position still counted in view' || before === 'scroll one pixel past that position') {
+    const overflow = () => doc.querySelector('.terminal-line-ready').getBoundingClientRect().bottom - screen.getBoundingClientRect().bottom;
+    const lastKept = Math.floor(1 - overflow());
+    const by = before === 'scroll to the last position still counted in view' ? lastKept : lastKept + 1;
+    screen.scrollTop -= by;
+    screen.dispatchEvent(new Event('scroll'));
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
+    const now = overflow();
+    const wanted = before === 'scroll to the last position still counted in view' ? (now > 0 && now <= 1) : (now > 1 && now <= 2);
+    if (!wanted) problems.push(`setup: after scrolling up ${by}px the last line overflows the screen by ${now.toFixed(3)}px`);
   } else if (before === 'scroll the screen to the top') {
     screen.scrollTop = 0;
     // As with resize below, headless Chrome under a virtual time budget does
@@ -190,7 +207,7 @@ async function runCase({width, root, resizeTo, before, start}) {
   if (readyText !== 'Listening at' || url.textContent !== 'http://localhost:3000') {
     problems.push(`last line reads "${readyText} ${url.textContent}"`);
   }
-  if (before === 'scroll the screen to the top' || before === 'scroll the last line just out of view') {
+  if (before === 'scroll the screen to the top' || before === 'scroll the last line just out of view' || before === 'scroll one pixel past that position') {
     if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
   } else if (!inside(ready.getBoundingClientRect(), box) || !inside(url.getBoundingClientRect(), box)) {
     const last = ready.getBoundingClientRect();
