@@ -464,11 +464,15 @@
     } else if ('IntersectionObserver' in window) {
       terminalDemo.dataset.terminalState = 'waiting';
       resetSession();
-      terminalStartObserver = new IntersectionObserver((entries) => {
+      const startObserver = new IntersectionObserver((entries) => {
+        // A queued entry can arrive after a Replay click retired this
+        // observer; only a still-armed observer starts the replay.
+        if (terminalStartObserver !== startObserver) return;
         if (!entries.some((entry) => entry.isIntersecting)) return;
         replaySession();
       }, {rootMargin: '0px 0px -50% 0px', threshold: 0});
-      terminalStartObserver.observe(terminalDemo);
+      terminalStartObserver = startObserver;
+      startObserver.observe(terminalDemo);
     } else {
       replaySession();
     }

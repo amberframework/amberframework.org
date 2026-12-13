@@ -27,7 +27,11 @@ const cases = [
   {width: 1440, root: 18}, {width: 1440, root: 20}, {width: 390, root: 20},
   {width: 1060, root: 20, resizeTo: 1440},
   {width: 1060, root: 20, resizeTo: 1440, before: 'press Shift in the screen'},
-  {width: 1440, root: 20, resizeTo: 1060, before: 'scroll the screen to the top'}
+  {width: 1440, root: 20, resizeTo: 1060, before: 'scroll the screen to the top'},
+  // Both widths use the fixed 500px screen and overflow at a 24px root, so a
+  // resize that ignored the reader would move them off the top.
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the screen to the top'},
+  {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
 ];
 const out = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -42,12 +46,21 @@ const loadFrame = (width) => new Promise((resolve) => {
   document.body.appendChild(frame);
 });
 
-async function runCase({width, root, resizeTo, before}) {
-  const name = `${motion} ${width}px root ${root}px` + (resizeTo ? ` then ${resizeTo}px` : '') + (before ? ` after "${before}"` : '');
+async function runCase({width, root, resizeTo, before, start}) {
+  const name = `${motion} ${width}px root ${root}px` + (resizeTo ? ` then ${resizeTo}px` : '') + (before ? ` after "${before}"` : '') + (start ? ` (${start})` : '');
   const frame = await loadFrame(width);
   const win = frame.contentWindow;
   const doc = frame.contentDocument;
+  // The site's reduced-motion rules give every element a 0.01ms transition,
+  // and headless Chrome under a virtual time budget never advances it, so a
+  // new root font size would stay at its old value. Transitions only time the
+  // change; with them off the page settles straight at its final layout.
+  const settle = doc.createElement('style');
+  settle.textContent = '*, *::before, *::after { transition: none !important; }';
+  doc.head.appendChild(settle);
   doc.documentElement.style.fontSize = root + 'px';
+  // Measure with the page's own fonts, not a fallback that wraps differently.
+  await doc.fonts.ready;
   const demo = doc.querySelector('[data-terminal-demo]');
   const screen = doc.querySelector('[data-terminal-screen]');
   const problems = [];
@@ -55,19 +68,33 @@ async function runCase({width, root, resizeTo, before}) {
   const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced !== (motion === 'reduced')) problems.push(`page sees prefers-reduced-motion ${reduced}`);
 
-  // Bring the demo into view first: the page starts the replay on its own
-  // when the demo scrolls into view, and that start must not land mid-check.
-  demo.scrollIntoView({block: 'center'});
-  await delay(500);
-  doc.querySelector('[data-terminal-replay]').click();
+  const replayButton = doc.querySelector('[data-terminal-replay]');
+  if (start === 'click Replay before the demo is in view') {
+    // The page starts the replay itself when the demo scrolls into view.
+    // Here the reader clicks Replay first; the demo comes into view only after
+    // the replay finishes (below, before the resize, which makes headless
+    // Chrome deliver the intersection). The finished replay must stay put.
+    replayButton.click();
+  } else {
+    // Bring the demo into view first so the page's own start happens before
+    // the check begins.
+    demo.scrollIntoView({block: 'center'});
+    await delay(500);
+    replayButton.click();
+  }
   if (motion === 'reduced') {
     if (demo.dataset.terminalState !== 'complete') problems.push('reduced motion did not complete the replay at once');
   } else {
     // Sample while typing: a line must be part-written at some point, and the
     // line being written must always sit inside the screen.
     let sawPartial = false;
+    let mostComplete = 0;
     for (let waited = 0; demo.dataset.terminalState !== 'complete'; waited += 40) {
       if (waited > 120000) { problems.push('replay never completed'); break; }
+      // One replay only ever adds finished lines; fewer means it restarted.
+      const complete = doc.querySelectorAll('[data-terminal-line].is-complete').length;
+      if (complete < mostComplete) { problems.push(`replay restarted after ${mostComplete} finished lines`); break; }
+      mostComplete = complete;
       const active = doc.querySelector('[data-terminal-line].is-active');
       if (active) {
         const written = active.querySelector('[data-terminal-output]')?.textContent || '';
@@ -83,13 +110,20 @@ async function runCase({width, root, resizeTo, before}) {
   }
 
   let topBeforeResize = null;
+  if (start === 'click Replay before the demo is in view') screen.focus();
   if (before === 'press Shift in the screen') {
     screen.focus();
     screen.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
   } else if (before === 'scroll the screen to the top') {
     screen.scrollTop = 0;
+    // As with resize below, headless Chrome under a virtual time budget does
+    // not deliver the scroll event on its own, so the harness sends it.
+    screen.dispatchEvent(new Event('scroll'));
     await delay(100);
     topBeforeResize = screen.scrollTop;
+    if (resizeTo === 1920 && inside(doc.querySelector('.terminal-line-ready').getBoundingClientRect(), screen.getBoundingClientRect())) {
+      problems.push('setup: the last line is still in view after scrolling to the top, so this case proves nothing (scrollHeight ' + screen.scrollHeight + ', clientHeight ' + screen.clientHeight + ', font ' + win.getComputedStyle(screen).fontSize + ')');
+    }
   }
   if (resizeTo) {
     frame.style.width = resizeTo + 'px';
@@ -101,6 +135,7 @@ async function runCase({width, root, resizeTo, before}) {
     await delay(500);
   }
 
+  if (demo.dataset.terminalState !== 'complete') problems.push(`replay state is "${demo.dataset.terminalState}" at the end, so something restarted it`);
   const shown = [...doc.querySelectorAll('[data-terminal-line] [data-terminal-output]')]
     .slice(0, 4).map((node) => node.textContent);
   if (JSON.stringify(shown) !== JSON.stringify(expected)) problems.push('first four shown: ' + JSON.stringify(shown));
