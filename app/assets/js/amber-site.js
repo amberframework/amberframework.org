@@ -326,11 +326,13 @@
       // Every scroll, the reader's or ours, rechecks whether the followed
       // line is still in view. A screen that only changed size does not
       // scroll, so it never counts as the reader scrolling away.
+      // Visibility uses the screen's whole box; the padding only sets where
+      // followLine puts the line.
       terminalScreen.addEventListener('scroll', () => {
         if (!followedLine) return;
         const lineBox = followedLine.getBoundingClientRect();
-        const screenTop = terminalScreen.getBoundingClientRect().top;
-        readerScrolledAway = lineBox.bottom > bottomEdge() + 1 || lineBox.top < screenTop - 1;
+        const screenBox = terminalScreen.getBoundingClientRect();
+        readerScrolledAway = lineBox.bottom > screenBox.bottom + 1 || lineBox.top < screenBox.top - 1;
       }, {passive: true});
       // The screen changes height between layouts (it grows with its content
       // below 1060px and is fixed above), so follow the line again after a

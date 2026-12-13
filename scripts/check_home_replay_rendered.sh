@@ -22,26 +22,16 @@ for attempt in $(seq 1 20); do
 done
 
 status=0
+"$root/scripts/run_page_in_chrome_test.sh" || status=1
 for motion in animated reduced; do
-  profile="$(mktemp -d)"
-  extra=()
-  if [ "$motion" = reduced ]; then extra=(--force-prefers-reduced-motion); fi
-  # A wall-clock deadline: the virtual time budget bounds only the page's
-  # clock, not a browser that stalls.
-  result="$("$root/scripts/with_deadline.sh" "${VIRTUAL_TIME_DEADLINE:-300}" "$chrome" --headless --no-sandbox --disable-gpu --no-first-run \
-    --user-data-dir="$profile" --disable-web-security --disable-site-isolation-trials \
-    ${extra[@]+"${extra[@]}"} --virtual-time-budget=600000 --dump-dom \
-    "http://127.0.0.1:${harness_port}/home_replay.html?base=${base}&motion=${motion}" 2>/dev/null \
-    | perl -0ne 'print $1 if /<pre id="result">(.*?)<\/pre>/s' || true)"
-  rm -rf "$profile"
-  printf '%s\n' "$result"
-  if ! printf '%s\n' "$result" | grep -qx 'DONE' || printf '%s\n' "$result" | grep -q '^FAIL'; then
-    status=1
-  fi
+  extra_arg=""
+  if [ "$motion" = reduced ]; then extra_arg=reduced; fi
+  "$root/scripts/run_page_virtual_time.sh" "$chrome" \
+    "http://127.0.0.1:${harness_port}/home_replay.html?base=${base}&motion=${motion}" \
+    "${VIRTUAL_TIME_DEADLINE:-300}" $extra_arg || status=1
 done
 
 # The page's own start needs the real clock (see scripts/run_page_in_chrome.py).
-"$root/scripts/run_page_in_chrome_test.sh"
 for motion in animated reduced; do
   extra_arg=""
   if [ "$motion" = reduced ]; then extra_arg=reduced; fi

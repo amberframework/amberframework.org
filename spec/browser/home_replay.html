@@ -37,6 +37,12 @@ const cases = [
   // Both widths use the fixed 500px screen and overflow at a 24px root, so a
   // resize that ignored the reader would move them off the top.
   {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the screen to the top'},
+  // Either side of the visibility edge: scrolled up but with the last line
+  // still fully in the screen (it keeps following), and scrolled just far
+  // enough that the line's bottom is 2px below the screen (the reader's
+  // position is kept).
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll up 10px'},
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the last line just out of view'},
   {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
 ];
 const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view without clicking'};
@@ -142,6 +148,15 @@ async function runCase({width, root, resizeTo, before, start}) {
   if (before === 'press Shift in the screen') {
     screen.focus();
     screen.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
+  } else if (before === 'scroll up 10px' || before === 'scroll the last line just out of view') {
+    const readyBox = () => doc.querySelector('.terminal-line-ready').getBoundingClientRect();
+    const by = before === 'scroll up 10px' ? 10 : Math.ceil(screen.getBoundingClientRect().bottom - readyBox().bottom) + 2;
+    screen.scrollTop -= by;
+    screen.dispatchEvent(new Event('scroll'));
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
+    const stillInView = inside(readyBox(), screen.getBoundingClientRect());
+    if (stillInView !== (before === 'scroll up 10px')) problems.push(`setup: after scrolling up ${by}px the last line is ${stillInView ? 'in' : 'out of'} view`);
   } else if (before === 'scroll the screen to the top') {
     screen.scrollTop = 0;
     // As with resize below, headless Chrome under a virtual time budget does
@@ -175,7 +190,7 @@ async function runCase({width, root, resizeTo, before, start}) {
   if (readyText !== 'Listening at' || url.textContent !== 'http://localhost:3000') {
     problems.push(`last line reads "${readyText} ${url.textContent}"`);
   }
-  if (before === 'scroll the screen to the top') {
+  if (before === 'scroll the screen to the top' || before === 'scroll the last line just out of view') {
     if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
   } else if (!inside(ready.getBoundingClientRect(), box) || !inside(url.getBoundingClientRect(), box)) {
     const last = ready.getBoundingClientRect();
