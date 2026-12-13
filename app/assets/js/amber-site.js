@@ -300,6 +300,19 @@
     const lines = [...terminalDemo.querySelectorAll('[data-terminal-line]')];
     const replay = terminalDemo.querySelector('[data-terminal-replay]');
     const terminalUrl = terminalDemo.querySelector('[data-terminal-url]');
+    const terminalScreen = terminalDemo.querySelector('[data-terminal-screen]');
+    // Scroll just enough to keep the line being written in view, as a real
+    // terminal does, whatever the window width or the reader's font size.
+    // Lines not yet written still take their space, so this follows the
+    // line rather than jumping to the bottom of the screen.
+    const followLine = (line) => {
+      if (!terminalScreen || !line) return;
+      const screenBox = terminalScreen.getBoundingClientRect();
+      const lineBox = line.getBoundingClientRect();
+      const bottomPadding = parseFloat(window.getComputedStyle(terminalScreen).paddingBottom) || 0;
+      const overflow = lineBox.bottom - (screenBox.bottom - bottomPadding);
+      if (overflow > 0) terminalScreen.scrollTop += overflow;
+    };
     const spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
     let timers = [];
     let runId = 0;
@@ -325,6 +338,7 @@
         if (output) output.textContent = '';
         if (state) state.textContent = line.classList.contains('terminal-line-ready') ? '◆' : '⠋';
       });
+      if (terminalScreen) terminalScreen.scrollTop = 0;
       return wasOpen;
     };
 
@@ -338,6 +352,7 @@
         if (output) output.textContent = line.dataset.terminalText || '';
         line.classList.add('is-complete');
       });
+      followLine(lines[lines.length - 1]);
       terminalDemo.classList.add('is-browser-open');
     };
 
@@ -350,11 +365,13 @@
       let characterIndex = 0;
 
       line.classList.add('is-active');
+      followLine(line);
 
       while (characterIndex < text.length && activeRun === runId) {
         const burst = handTyped ? (characterIndex % 9 === 0 ? 2 : 1) : 3;
         characterIndex = Math.min(text.length, characterIndex + burst);
         if (output) output.textContent = text.slice(0, characterIndex);
+        followLine(line);
         if (state && !line.classList.contains('terminal-line-ready')) {
           state.textContent = spinnerFrames[frameIndex % spinnerFrames.length];
           frameIndex += 1;

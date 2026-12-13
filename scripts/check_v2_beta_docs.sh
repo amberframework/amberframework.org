@@ -24,19 +24,10 @@ rg -F 'brew install amberframework/amber_cli/amber_cli' docs/v2/getting-started/
 # Homebrew 7 loads formulae from non-official taps only after they are trusted,
 # so every install block taps both taps and trusts the three formulae first.
 # The lines must appear whole and in this order.
-require_ordered_lines() {
-  local doc="$1"
-  shift
-  local after=0 found wanted
-  for wanted in "$@"; do
-    found="$({ grep -n -F -x -- "$wanted" "$doc" || true; } | awk -F: -v after="$after" '$1 > after { print $1; exit }')"
-    if [ -z "$found" ]; then
-      echo "$doc is missing this Homebrew install line, or has it out of order: $wanted" >&2
-      exit 1
-    fi
-    after="$found"
-  done
-}
+# require_ordered_lines comes from scripts/ordered_lines.sh; run its boundary
+# cases first so a broken matcher cannot pass the docs.
+"$(dirname "$0")/ordered_lines_test.sh"
+. "$(dirname "$0")/ordered_lines.sh"
 for doc in docs/v2/getting-started/installation.md docs/v2/cli/index.md docs/v2/index.md; do
   require_ordered_lines "$doc" \
     'brew tap crimson-knight/agent-crystal' \
