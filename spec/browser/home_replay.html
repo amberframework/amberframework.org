@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- Rendered checks for the home page terminal replay, run by
-     scripts/check_home_replay_rendered.sh in a pinned headless Chrome. Opened
-     from file:// with ?base=<site URL>&motion=animated|reduced; it loads the
-     home page in iframes at the layout edges, completes the replay, and writes
-     one PASS or FAIL line per case into #result. -->
+<!-- Rendered checks for the home page terminal replay. scripts/check_home_replay_rendered.sh
+     serves this file over a local HTTP port and opens it in a pinned headless Chrome as
+     home_replay.html?base=<site URL>&motion=animated|reduced, once without and once with
+     --force-prefers-reduced-motion. It loads the home page in frames at the layout edges,
+     replays the terminal and writes one PASS or FAIL line per case into #result, then DONE. -->
 <html>
 <head><meta charset="utf-8"><title>home replay checks</title></head>
 <body>
@@ -18,16 +18,20 @@ const expected = [
   'brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli',
   'brew install amberframework/amber_cli/amber_cli'
 ];
-// [width, root font px, width after completion or null]. 320 is the site's
-// minimum; 620/621 and 1060/1061 sit on both sides of the two breakpoints;
-// 18px and 20px roots stand for enlarged browser text.
+// {width, root: root font px, resizeTo, before: what the reader does before the resize}.
+// 320 is the site's minimum; 620/621 and 1060/1061 sit on both sides of the two
+// breakpoints; 18px and 20px roots stand for enlarged browser text.
 const cases = [
-  [320, 16, null], [620, 16, null], [621, 16, null], [1060, 16, null],
-  [1061, 16, null], [1440, 16, null], [1440, 18, null], [1440, 20, null],
-  [390, 20, null], [1060, 20, 1440]
+  {width: 320, root: 16}, {width: 620, root: 16}, {width: 621, root: 16},
+  {width: 1060, root: 16}, {width: 1061, root: 16}, {width: 1440, root: 16},
+  {width: 1440, root: 18}, {width: 1440, root: 20}, {width: 390, root: 20},
+  {width: 1060, root: 20, resizeTo: 1440},
+  {width: 1060, root: 20, resizeTo: 1440, before: 'press Shift in the screen'},
+  {width: 1440, root: 20, resizeTo: 1060, before: 'scroll the screen to the top'}
 ];
 const out = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const inside = (box, outer) => box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
 
 const loadFrame = (width) => new Promise((resolve) => {
   const frame = document.createElement('iframe');
@@ -38,18 +42,54 @@ const loadFrame = (width) => new Promise((resolve) => {
   document.body.appendChild(frame);
 });
 
-async function runCase([width, rootPx, resizeTo]) {
-  const name = `${motion} ${width}px root ${rootPx}px` + (resizeTo ? ` then ${resizeTo}px` : '');
+async function runCase({width, root, resizeTo, before}) {
+  const name = `${motion} ${width}px root ${root}px` + (resizeTo ? ` then ${resizeTo}px` : '') + (before ? ` after "${before}"` : '');
   const frame = await loadFrame(width);
+  const win = frame.contentWindow;
   const doc = frame.contentDocument;
-  doc.documentElement.style.fontSize = rootPx + 'px';
+  doc.documentElement.style.fontSize = root + 'px';
   const demo = doc.querySelector('[data-terminal-demo]');
   const screen = doc.querySelector('[data-terminal-screen]');
+  const problems = [];
+
+  const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced !== (motion === 'reduced')) problems.push(`page sees prefers-reduced-motion ${reduced}`);
+
+  // Bring the demo into view first: the page starts the replay on its own
+  // when the demo scrolls into view, and that start must not land mid-check.
+  demo.scrollIntoView({block: 'center'});
   await delay(500);
   doc.querySelector('[data-terminal-replay]').click();
-  for (let waited = 0; demo.dataset.terminalState !== 'complete'; waited += 250) {
-    if (waited > 120000) { out.push(`FAIL ${name}: replay never completed`); frame.remove(); return; }
-    await delay(250);
+  if (motion === 'reduced') {
+    if (demo.dataset.terminalState !== 'complete') problems.push('reduced motion did not complete the replay at once');
+  } else {
+    // Sample while typing: a line must be part-written at some point, and the
+    // line being written must always sit inside the screen.
+    let sawPartial = false;
+    for (let waited = 0; demo.dataset.terminalState !== 'complete'; waited += 40) {
+      if (waited > 120000) { problems.push('replay never completed'); break; }
+      const active = doc.querySelector('[data-terminal-line].is-active');
+      if (active) {
+        const written = active.querySelector('[data-terminal-output]')?.textContent || '';
+        if (written.length > 0 && written.length < (active.dataset.terminalText || '').length) sawPartial = true;
+        if (!inside(active.getBoundingClientRect(), screen.getBoundingClientRect())) {
+          problems.push(`line being written ("${active.dataset.terminalText}") left the screen while typing`);
+          break;
+        }
+      }
+      await delay(40);
+    }
+    if (!sawPartial) problems.push('never saw a part-written line');
+  }
+
+  let topBeforeResize = null;
+  if (before === 'press Shift in the screen') {
+    screen.focus();
+    screen.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
+  } else if (before === 'scroll the screen to the top') {
+    screen.scrollTop = 0;
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
   }
   if (resizeTo) {
     frame.style.width = resizeTo + 'px';
@@ -57,19 +97,29 @@ async function runCase([width, rootPx, resizeTo]) {
     // Headless Chrome under a virtual time budget does not run the frame's
     // rendering steps on its own, so the harness sends that event itself.
     await delay(100);
-    frame.contentWindow.dispatchEvent(new Event('resize'));
+    win.dispatchEvent(new Event('resize'));
     await delay(500);
   }
-  const problems = [];
+
   const shown = [...doc.querySelectorAll('[data-terminal-line] [data-terminal-output]')]
     .slice(0, 4).map((node) => node.textContent);
   if (JSON.stringify(shown) !== JSON.stringify(expected)) problems.push('first four shown: ' + JSON.stringify(shown));
+
   const box = screen.getBoundingClientRect();
-  const last = doc.querySelector('.terminal-line-ready').getBoundingClientRect();
-  if (last.top < box.top || last.bottom > box.bottom) problems.push(`last line at ${Math.round(last.top - box.top)}..${Math.round(last.bottom - box.top)} outside screen 0..${Math.round(box.height)}`);
+  const ready = doc.querySelector('.terminal-line-ready');
+  const readyText = ready.querySelector('[data-terminal-output]').textContent;
+  const url = ready.querySelector('[data-terminal-url]');
+  if (readyText !== 'Listening at' || url.textContent !== 'http://localhost:3000') {
+    problems.push(`last line reads "${readyText} ${url.textContent}"`);
+  }
+  if (before === 'scroll the screen to the top') {
+    if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
+  } else if (!inside(ready.getBoundingClientRect(), box) || !inside(url.getBoundingClientRect(), box)) {
+    const last = ready.getBoundingClientRect();
+    problems.push(`last line at ${Math.round(last.top - box.top)}..${Math.round(last.bottom - box.top)} outside screen 0..${Math.round(box.height)}`);
+  }
   screen.scrollTop = 0;
-  const first = doc.querySelector('[data-terminal-line]').getBoundingClientRect();
-  if (first.top < box.top || first.bottom > box.bottom) problems.push('first command not reachable by scrolling to the top');
+  if (!inside(doc.querySelector('[data-terminal-line]').getBoundingClientRect(), box)) problems.push('first command not reachable by scrolling to the top');
   if (screen.tabIndex !== 0) problems.push('screen cannot take keyboard focus');
   out.push(problems.length ? `FAIL ${name}: ${problems.join('; ')}` : `PASS ${name}`);
   frame.remove();
@@ -83,7 +133,7 @@ const show = (finished) => {
     try {
       await runCase(testCase);
     } catch (error) {
-      out.push(`FAIL ${motion} ${testCase.join('/')}: ${error}`);
+      out.push(`FAIL ${motion} ${JSON.stringify(testCase)}: ${error}`);
     }
     show(false);
   }

@@ -305,28 +305,38 @@
     // terminal does, whatever the window width or the reader's font size.
     // Lines not yet written still take their space, so this follows the
     // line rather than jumping to the bottom of the screen.
-    // The line being followed, and whether the reader has scrolled the
-    // screen themselves (then a layout change leaves their position alone).
     let followedLine = null;
-    let readerScrolled = false;
+    // True while the followed line is out of view because the reader moved
+    // the screen (wheel, touch, keyboard or scrollbar); a layout change then
+    // leaves their position alone.
+    let readerScrolledAway = false;
+    const bottomEdge = () => {
+      const screenBox = terminalScreen.getBoundingClientRect();
+      const bottomPadding = parseFloat(window.getComputedStyle(terminalScreen).paddingBottom) || 0;
+      return screenBox.bottom - bottomPadding;
+    };
     const followLine = (line) => {
       if (!terminalScreen || !line) return;
       followedLine = line;
-      const screenBox = terminalScreen.getBoundingClientRect();
-      const lineBox = line.getBoundingClientRect();
-      const bottomPadding = parseFloat(window.getComputedStyle(terminalScreen).paddingBottom) || 0;
-      const overflow = lineBox.bottom - (screenBox.bottom - bottomPadding);
+      readerScrolledAway = false;
+      const overflow = line.getBoundingClientRect().bottom - bottomEdge();
       if (overflow > 0) terminalScreen.scrollTop += overflow;
     };
     if (terminalScreen) {
-      ['wheel', 'touchmove', 'keydown'].forEach((type) => {
-        terminalScreen.addEventListener(type, () => { readerScrolled = true; }, {passive: true});
-      });
+      // Every scroll, the reader's or ours, rechecks whether the followed
+      // line is still in view. A screen that only changed size does not
+      // scroll, so it never counts as the reader scrolling away.
+      terminalScreen.addEventListener('scroll', () => {
+        if (!followedLine) return;
+        const lineBox = followedLine.getBoundingClientRect();
+        const screenTop = terminalScreen.getBoundingClientRect().top;
+        readerScrolledAway = lineBox.bottom > bottomEdge() + 1 || lineBox.top < screenTop - 1;
+      }, {passive: true});
       // The screen changes height between layouts (it grows with its content
       // below 1060px and is fixed above), so follow the line again after a
-      // resize unless the reader has scrolled.
+      // resize unless the reader has scrolled it out of view.
       const refollow = () => {
-        if (!readerScrolled) followLine(followedLine);
+        if (!readerScrolledAway) followLine(followedLine);
       };
       window.addEventListener('resize', refollow, {passive: true});
       if ('ResizeObserver' in window) new ResizeObserver(refollow).observe(terminalScreen);
@@ -358,7 +368,7 @@
       });
       if (terminalScreen) terminalScreen.scrollTop = 0;
       followedLine = null;
-      readerScrolled = false;
+      readerScrolledAway = false;
       return wasOpen;
     };
 
@@ -420,7 +430,13 @@
       terminalUrl?.classList.remove('is-activated');
     };
 
+    // Starts the replay once the demo scrolls into view; any replay that
+    // starts first (the Replay button) makes it unnecessary.
+    let terminalStartObserver = null;
+
     const replaySession = async () => {
+      terminalStartObserver?.disconnect();
+      terminalStartObserver = null;
       if (reducedMotion) {
         showCompleteSession();
         return;
@@ -448,9 +464,8 @@
     } else if ('IntersectionObserver' in window) {
       terminalDemo.dataset.terminalState = 'waiting';
       resetSession();
-      const terminalStartObserver = new IntersectionObserver((entries) => {
+      terminalStartObserver = new IntersectionObserver((entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
-        terminalStartObserver.disconnect();
         replaySession();
       }, {rootMargin: '0px 0px -50% 0px', threshold: 0});
       terminalStartObserver.observe(terminalDemo);
