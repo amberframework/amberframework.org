@@ -14,13 +14,36 @@ for file in "${files[@]}"; do
   test -s "$file"
 done
 
-forbidden='crimson-knight/(amber|gemma)|amberframework/amber-cli|brew tap crimson-knight|brew install (amber-v2|amber-cli)|template: slang|branch: (master|v2-dev)|version: ~> 2\.0\.0|Crystal 1\.10'
+forbidden='crimson-knight/(amber|gemma)|amberframework/amber-cli|brew install (amber-v2|amber-cli)|template: slang|branch: (master|v2-dev)|version: ~> 2\.0\.0|Crystal 1\.10'
 if rg -n -i -e "$forbidden" "${files[@]}"; then
   echo "V2 beta onboarding docs contain a stale install, dependency, or template instruction" >&2
   exit 1
 fi
 
 rg -F 'brew install amberframework/amber_cli/amber_cli' docs/v2/getting-started/installation.md
+# Homebrew 7 loads formulae from non-official taps only after they are trusted,
+# so every install block taps both taps and trusts the three formulae first.
+# The lines must appear whole and in this order.
+require_ordered_lines() {
+  local doc="$1"
+  shift
+  local after=0 found wanted
+  for wanted in "$@"; do
+    found="$({ grep -n -F -x -- "$wanted" "$doc" || true; } | awk -F: -v after="$after" '$1 > after { print $1; exit }')"
+    if [ -z "$found" ]; then
+      echo "$doc is missing this Homebrew install line, or has it out of order: $wanted" >&2
+      exit 1
+    fi
+    after="$found"
+  done
+}
+for doc in docs/v2/getting-started/installation.md docs/v2/cli/index.md docs/v2/index.md; do
+  require_ordered_lines "$doc" \
+    'brew tap crimson-knight/agent-crystal' \
+    'brew tap amberframework/amber_cli' \
+    'brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli' \
+    'brew install amberframework/amber_cli/amber_cli'
+done
 rg -F 'amber new my_app' docs/v2/index.md
 rg -F 'not release-gated with the V2 web beta' docs/v2/guides/native-preview/index.md
 rg -F '2.0.0-beta.5' docs/v2/cli/new.md
@@ -32,7 +55,7 @@ rg -F 'use the latest stable Crystal release' docs/v2/getting-started/installati
 rg -F '| ARM64 Linux | Verified on GitHub-hosted ARM64 Linux | `linux-arm64` archive | Yes |' docs/v2/beta-support.md
 rg -F '| Windows x86-64 | Verified in GitHub Actions | None | No |' docs/v2/beta-support.md
 
-if rg -n 'brew tap amberframework/amber_cli|brew (install|upgrade|uninstall) amber_cli' "${files[@]}"; then
+if rg -n 'brew (install|upgrade|uninstall) amber_cli' "${files[@]}"; then
   echo "V2 beta onboarding docs must use the fully qualified trusted formula" >&2
   exit 1
 fi

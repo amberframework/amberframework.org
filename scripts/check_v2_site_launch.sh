@@ -24,6 +24,9 @@ test -s src/views/home/sponsors.ecr
 grep -F 'version: 2.0.0-beta.5' shard.yml
 grep -F '2.0.0-beta.5' docs/v2/getting-started/installation.md
 grep -F 'brew install amberframework/amber_cli/amber_cli' src/views/home/index.ecr
+grep -F 'data-terminal-text="brew tap crimson-knight/agent-crystal"' src/views/home/index.ecr
+grep -F 'data-terminal-text="brew tap amberframework/amber_cli"' src/views/home/index.ecr
+grep -F 'data-terminal-text="brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli"' src/views/home/index.ecr
 grep -F 'Installed amber and amber-lsp' src/views/home/index.ecr
 grep -F 'amber new my_app' src/views/home/index.ecr
 grep -F 'the web app starts with Grant, SQLite, ECR' src/views/home/index.ecr
