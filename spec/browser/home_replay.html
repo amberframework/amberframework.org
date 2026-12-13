@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<!-- Rendered checks for the home page terminal replay. The page's own start
-     (an IntersectionObserver when the demo scrolls into view) is not driven
-     here: headless Chrome under a virtual time budget does not deliver
-     intersections to frames on its own, so every case starts the replay with
+<!-- Rendered checks for the home page terminal replay. With ?only=automatic it
+     runs one case, the page's own start when the demo scrolls into view, which
+     needs the real clock: scripts/run_page_in_chrome.py opens it that way. The
+     other cases run under a virtual time budget, where headless Chrome does not
+     deliver intersections to frames on its own, so they start the replay with
      the Replay button. scripts/check_home_replay_rendered.sh
      serves this file over a local HTTP port and opens it in a pinned headless Chrome as
      home_replay.html?base=<site URL>&motion=animated|reduced, once without and once with
@@ -16,6 +17,7 @@
 const params = new URLSearchParams(location.search);
 const base = params.get('base');
 const motion = params.get('motion') || 'animated';
+const only = params.get('only');
 const expected = [
   'brew tap crimson-knight/agent-crystal',
   'brew tap amberframework/amber_cli',
@@ -37,6 +39,7 @@ const cases = [
   {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the screen to the top'},
   {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
 ];
+const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view without clicking'};
 const out = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const inside = (box, outer) => box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
@@ -73,7 +76,21 @@ async function runCase({width, root, resizeTo, before, start}) {
   if (reduced !== (motion === 'reduced')) problems.push(`page sees prefers-reduced-motion ${reduced}`);
 
   const replayButton = doc.querySelector('[data-terminal-replay]');
-  if (start === 'click Replay before the demo is in view') {
+  const automatic = start === 'scroll the demo into view without clicking';
+  if (automatic) {
+    // No click: the page must start the replay itself once the demo is in view.
+    if (motion === 'reduced') {
+      if (demo.dataset.terminalState !== 'complete') problems.push(`reduced motion shows state "${demo.dataset.terminalState}" before any click, not complete`);
+    } else {
+      if (demo.dataset.terminalState !== 'waiting') problems.push(`state before the demo is in view is "${demo.dataset.terminalState}", not waiting`);
+      if (doc.querySelector('[data-terminal-line] [data-terminal-output]').textContent !== '') problems.push('text shown before the replay started');
+      demo.scrollIntoView({block: 'center'});
+      for (let waited = 0; demo.dataset.terminalState === 'waiting'; waited += 50) {
+        if (waited > 10000) { problems.push('the replay did not start when the demo came into view'); break; }
+        await delay(50);
+      }
+    }
+  } else if (start === 'click Replay before the demo is in view') {
     // The page starts the replay itself when the demo scrolls into view.
     // Here the reader clicks Replay first; the demo comes into view only after
     // the replay finishes (below, before the resize, which makes headless
@@ -88,7 +105,7 @@ async function runCase({width, root, resizeTo, before, start}) {
   }
   if (motion === 'reduced') {
     if (demo.dataset.terminalState !== 'complete') problems.push('reduced motion did not complete the replay at once');
-  } else {
+  } else if (!automatic || !problems.length) {
     // Sample while typing: a line must be part-written at some point, and the
     // line being written must always sit inside the screen.
     let sawPartial = false;
@@ -111,6 +128,13 @@ async function runCase({width, root, resizeTo, before, start}) {
       await delay(40);
     }
     if (!sawPartial) problems.push('never saw a part-written line');
+  }
+  if (automatic) {
+    // Leave the demo and come back: the finished replay must stay as it is.
+    win.scrollTo(0, 0);
+    await delay(1000);
+    demo.scrollIntoView({block: 'center'});
+    await delay(1000);
   }
 
   let topBeforeResize = null;
@@ -168,7 +192,7 @@ const show = (finished) => {
   document.getElementById('result').textContent = out.join('\n') + (finished ? '\nDONE' : '');
 };
 (async () => {
-  for (const testCase of cases) {
+  for (const testCase of (only === 'automatic' ? [automaticCase] : cases)) {
     try {
       await runCase(testCase);
     } catch (error) {

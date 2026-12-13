@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs spec/browser/home_replay.html against a running site in headless
-# Chrome, once with the animation and once with reduced motion, and fails on
+# Chrome, once with the animation and once with reduced motion (virtual time),
+# then its automatic-start case in real time the same two ways, and fails on
 # any FAIL line or when the checks do not finish. The harness is served from
 # its own local port; --disable-web-security, in a throwaway profile, lets it
 # read the site's frames.
@@ -33,6 +34,16 @@ for motion in animated reduced; do
   rm -rf "$profile"
   printf '%s\n' "$result"
   if ! printf '%s\n' "$result" | grep -qx 'DONE' || printf '%s\n' "$result" | grep -q '^FAIL'; then
+    status=1
+  fi
+done
+
+# The page's own start needs the real clock (see scripts/run_page_in_chrome.py).
+for motion in animated reduced; do
+  extra_arg=""
+  if [ "$motion" = reduced ]; then extra_arg=reduced; fi
+  if ! python3 -I "$root/scripts/run_page_in_chrome.py" "$chrome" \
+    "http://127.0.0.1:${harness_port}/home_replay.html?base=${base}&motion=${motion}&only=automatic" 180 $extra_arg; then
     status=1
   fi
 done
