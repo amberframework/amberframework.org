@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<!-- Rendered checks for the home page terminal replay. With ?only=automatic it
+     runs two cases that need the real clock and real browser input, so
+     scripts/run_page_in_chrome.py opens it that way: the page's own start when
+     the demo scrolls into view, and a reader scrolling the screen with a mouse
+     wheel (the harness sets window.wheelRequest; the runner sends that wheel
+     through Chrome's input pipeline and sets window.wheelDone). The
+     other cases run under a virtual time budget, where headless Chrome does not
+     deliver intersections to frames on its own, so they start the replay with
+     the Replay button. scripts/check_home_replay_rendered.sh
+     serves this file over a local HTTP port and opens it in a pinned headless Chrome as
+     home_replay.html?base=<site URL>&motion=animated|reduced, once without and once with
+     --force-prefers-reduced-motion. It loads the home page in frames at the layout edges,
+     replays the terminal and writes one PASS or FAIL line per case into #result, then DONE. -->
+<html>
+<head><meta charset="utf-8"><title>home replay checks</title></head>
+<body>
+<pre id="result"></pre>
+<script>
+const params = new URLSearchParams(location.search);
+const base = params.get('base');
+const motion = params.get('motion') || 'animated';
+const only = params.get('only');
+const expected = [
+  'brew tap crimson-knight/agent-crystal',
+  'brew tap amberframework/amber_cli',
+  'brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli',
+  'brew install amberframework/amber_cli/amber_cli'
+];
+// {width, root: root font px, resizeTo, before: what the reader does before the resize}.
+// 320 is the site's minimum; 620/621 and 1060/1061 sit on both sides of the two
+// breakpoints; 18px and 20px roots stand for enlarged browser text.
+const cases = [
+  {width: 320, root: 16}, {width: 620, root: 16}, {width: 621, root: 16},
+  {width: 1060, root: 16}, {width: 1061, root: 16}, {width: 1440, root: 16},
+  {width: 1440, root: 18}, {width: 1440, root: 20}, {width: 390, root: 20},
+  {width: 1060, root: 20, resizeTo: 1440},
+  {width: 1060, root: 20, resizeTo: 1440, before: 'press Shift in the screen'},
+  {width: 1440, root: 20, resizeTo: 1060, before: 'scroll the screen to the top'},
+  // Both widths use the fixed 500px screen and overflow at a 24px root, so a
+  // resize that ignored the reader would move them off the top.
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the screen to the top'},
+  // Either side of the visibility edge: scrolled up but with the last line
+  // still fully in the screen (it keeps following), and scrolled just far
+  // enough that the line's bottom is 2px below the screen (the reader's
+  // position is kept).
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll up 10px'},
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll the last line just out of view'},
+  // The exact edge: the page counts a line that reaches up to 1px past the
+  // screen as still in view. Scroll up by the most whole pixels that keep the
+  // overflow within 1px (it keeps following), and by one pixel more (the
+  // reader's position is kept).
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll to the last position still counted in view'},
+  {width: 1440, root: 24, resizeTo: 1920, before: 'scroll one pixel past that position'},
+  {width: 1060, root: 20, resizeTo: 1440, start: 'click Replay before the demo is in view'}
+];
+const automaticCase = {width: 1440, root: 16, start: 'scroll the demo into view without clicking'};
+const wheelCase = {width: 1440, root: 24, before: 'scroll the screen with the mouse wheel'};
+const out = [];
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const inside = (box, outer) => box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
+// Names the first node, from el up to stop (exclusive; null means the page
+// root), that hides el by computed opacity below 1, visibility, or display;
+// null when el is fully visible.
+const hiddenBy = (el, stop) => {
+  for (let node = el; node && node.nodeType === 1 && node !== stop; node = node.parentElement) {
+    const style = node.ownerDocument.defaultView.getComputedStyle(node);
+    if (parseFloat(style.opacity) < 0.99 || style.visibility !== 'visible' || style.display === 'none') {
+      return `${node.tagName.toLowerCase()}.${[...node.classList].join('.')} (opacity ${style.opacity}, visibility ${style.visibility}, display ${style.display})`;
+    }
+  }
+  return null;
+};
+// Waits up to two seconds of page time for reveal transitions to finish.
+const waitVisible = async (el, stop) => {
+  for (let tries = 0; tries < 20 && hiddenBy(el, stop); tries++) await delay(100);
+  return hiddenBy(el, stop);
+};
+
+const loadFrame = (width) => new Promise((resolve) => {
+  const frame = document.createElement('iframe');
+  frame.style.width = width + 'px';
+  frame.style.height = '1600px';
+  frame.onload = () => resolve(frame);
+  frame.src = base;
+  document.body.appendChild(frame);
+});
+
+async function runCase({width, root, resizeTo, before, start}) {
+  const name = `${motion} ${width}px root ${root}px` + (resizeTo ? ` then ${resizeTo}px` : '') + (before ? ` after "${before}"` : '') + (start ? ` (${start})` : '');
+  const frame = await loadFrame(width);
+  const win = frame.contentWindow;
+  const doc = frame.contentDocument;
+  // The site's reduced-motion rules give every element a 0.01ms transition,
+  // and headless Chrome under a virtual time budget never advances it, so a
+  // new root font size would stay at its old value. Transitions only time the
+  // change; with them off the page settles straight at its final layout.
+  const settle = doc.createElement('style');
+  settle.textContent = '*, *::before, *::after { transition: none !important; }';
+  doc.head.appendChild(settle);
+  doc.documentElement.style.fontSize = root + 'px';
+  // Measure with the page's own fonts, not a fallback that wraps differently.
+  await doc.fonts.ready;
+  const demo = doc.querySelector('[data-terminal-demo]');
+  const screen = doc.querySelector('[data-terminal-screen]');
+  const problems = [];
+
+  const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced !== (motion === 'reduced')) problems.push(`page sees prefers-reduced-motion ${reduced}`);
+
+  const replayButton = doc.querySelector('[data-terminal-replay]');
+  const automatic = start === 'scroll the demo into view without clicking';
+  if (automatic) {
+    // No click: the page must start the replay itself once the demo is in view.
+    if (motion === 'reduced') {
+      if (demo.dataset.terminalState !== 'complete') problems.push(`reduced motion shows state "${demo.dataset.terminalState}" before any click, not complete`);
+    } else {
+      if (demo.dataset.terminalState !== 'waiting') problems.push(`state before the demo is in view is "${demo.dataset.terminalState}", not waiting`);
+      if (doc.querySelector('[data-terminal-line] [data-terminal-output]').textContent !== '') problems.push('text shown before the replay started');
+      demo.scrollIntoView({block: 'center'});
+      for (let waited = 0; demo.dataset.terminalState === 'waiting'; waited += 50) {
+        if (waited > 10000) { problems.push('the replay did not start when the demo came into view'); break; }
+        await delay(50);
+      }
+    }
+  } else if (start === 'click Replay before the demo is in view') {
+    // The page starts the replay itself when the demo scrolls into view.
+    // Here the reader clicks Replay first; the demo comes into view only after
+    // the replay finishes (below, before the resize, which makes headless
+    // Chrome deliver the intersection). The finished replay must stay put.
+    replayButton.click();
+  } else {
+    // Bring the demo into view first so the page's own start happens before
+    // the check begins.
+    demo.scrollIntoView({block: 'center'});
+    await delay(500);
+    replayButton.click();
+  }
+  if (motion === 'reduced') {
+    if (demo.dataset.terminalState !== 'complete') problems.push('reduced motion did not complete the replay at once');
+  } else if (!automatic || !problems.length) {
+    // Sample while typing: a line must be part-written at some point, and the
+    // line being written must always sit inside the screen.
+    let sawPartial = false;
+    let mostComplete = 0;
+    for (let waited = 0; demo.dataset.terminalState !== 'complete'; waited += 40) {
+      if (waited > 120000) { problems.push('replay never completed'); break; }
+      // One replay only ever adds finished lines; fewer means it restarted.
+      const complete = doc.querySelectorAll('[data-terminal-line].is-complete').length;
+      if (complete < mostComplete) { problems.push(`replay restarted after ${mostComplete} finished lines`); break; }
+      mostComplete = complete;
+      const active = doc.querySelector('[data-terminal-line].is-active');
+      if (active) {
+        const written = active.querySelector('[data-terminal-output]')?.textContent || '';
+        if (written.length > 0 && written.length < (active.dataset.terminalText || '').length) sawPartial = true;
+        if (!inside(active.getBoundingClientRect(), screen.getBoundingClientRect())) {
+          problems.push(`line being written ("${active.dataset.terminalText}") left the screen while typing`);
+          break;
+        }
+      }
+      await delay(40);
+    }
+    if (!sawPartial) problems.push('never saw a part-written line');
+  }
+  if (automatic) {
+    // Leave the demo and come back: the finished replay must stay as it is.
+    win.scrollTo(0, 0);
+    await delay(1000);
+    demo.scrollIntoView({block: 'center'});
+    await delay(1000);
+  }
+
+  let topBeforeResize = null;
+  if (start === 'click Replay before the demo is in view') screen.focus();
+  if (before === 'press Shift in the screen') {
+    screen.focus();
+    screen.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
+  } else if (before === 'scroll up 10px' || before === 'scroll the last line just out of view') {
+    const readyBox = () => doc.querySelector('.terminal-line-ready').getBoundingClientRect();
+    const by = before === 'scroll up 10px' ? 10 : Math.ceil(screen.getBoundingClientRect().bottom - readyBox().bottom) + 2;
+    screen.scrollTop -= by;
+    screen.dispatchEvent(new Event('scroll'));
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
+    const stillInView = inside(readyBox(), screen.getBoundingClientRect());
+    if (stillInView !== (before === 'scroll up 10px')) problems.push(`setup: after scrolling up ${by}px the last line is ${stillInView ? 'in' : 'out of'} view`);
+  } else if (before === 'scroll to the last position still counted in view' || before === 'scroll one pixel past that position') {
+    const overflow = () => doc.querySelector('.terminal-line-ready').getBoundingClientRect().bottom - screen.getBoundingClientRect().bottom;
+    const lastKept = Math.floor(1 - overflow());
+    const by = before === 'scroll to the last position still counted in view' ? lastKept : lastKept + 1;
+    screen.scrollTop -= by;
+    screen.dispatchEvent(new Event('scroll'));
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
+    const now = overflow();
+    const wanted = before === 'scroll to the last position still counted in view' ? (now > 0 && now <= 1) : (now > 1 && now <= 2);
+    if (!wanted) problems.push(`setup: after scrolling up ${by}px the last line overflows the screen by ${now.toFixed(3)}px`);
+  } else if (before === 'scroll the screen with the mouse wheel') {
+    // A reader scrolls with the wheel, touch or keys, not by setting
+    // scrollTop, so a screen that clips (overflow-y: hidden) would still pass
+    // the programmatic cases. Here the wheel comes from the browser itself.
+    const overflowY = win.getComputedStyle(screen).overflowY;
+    if (overflowY !== 'auto' && overflowY !== 'scroll') problems.push(`screen's overflow-y is "${overflowY}", so a reader cannot scroll it`);
+    if (screen.scrollHeight <= screen.clientHeight) problems.push(`setup: nothing to scroll (scrollHeight ${screen.scrollHeight}, clientHeight ${screen.clientHeight})`);
+    screen.focus();
+    if (doc.activeElement !== screen) problems.push('screen did not take keyboard focus');
+    screen.scrollIntoView({block: 'center'});
+    await delay(300);
+    const frameBox = frame.getBoundingClientRect();
+    const screenBox = screen.getBoundingClientRect();
+    const x = frameBox.left + screenBox.left + screenBox.width / 2;
+    const y = frameBox.top + screenBox.top + screenBox.height / 2;
+    if (y < 0 || y > window.innerHeight) problems.push(`setup: screen center at ${Math.round(y)}px is outside the window`);
+    if (screen.scrollTop === 0) problems.push('setup: screen already at the top before the wheel');
+    window.wheelDone = false;
+    window.wheelRequest = {x, y, deltaY: -3000};
+    for (let waited = 0; !window.wheelDone; waited += 100) {
+      if (waited > 10000) { problems.push('no browser wheel input arrived (this case needs scripts/run_page_in_chrome.py)'); break; }
+      await delay(100);
+    }
+    for (let waited = 0; waited < 2000 && screen.scrollTop > 0; waited += 100) await delay(100);
+    topBeforeResize = screen.scrollTop;
+    if (!inside(doc.querySelector('[data-terminal-line]').getBoundingClientRect(), screen.getBoundingClientRect())) {
+      problems.push(`a mouse wheel over the screen did not bring the first command into view (scrollTop ${screen.scrollTop})`);
+    }
+  } else if (before === 'scroll the screen to the top') {
+    screen.scrollTop = 0;
+    // As with resize below, headless Chrome under a virtual time budget does
+    // not deliver the scroll event on its own, so the harness sends it.
+    screen.dispatchEvent(new Event('scroll'));
+    await delay(100);
+    topBeforeResize = screen.scrollTop;
+    if (resizeTo === 1920 && inside(doc.querySelector('.terminal-line-ready').getBoundingClientRect(), screen.getBoundingClientRect())) {
+      problems.push('setup: the last line is still in view after scrolling to the top, so this case proves nothing (scrollHeight ' + screen.scrollHeight + ', clientHeight ' + screen.clientHeight + ', font ' + win.getComputedStyle(screen).fontSize + ')');
+    }
+  }
+  if (resizeTo) {
+    frame.style.width = resizeTo + 'px';
+    // A browser sends the page a resize event when its viewport changes.
+    // Headless Chrome under a virtual time budget does not run the frame's
+    // rendering steps on its own, so the harness sends that event itself.
+    await delay(100);
+    win.dispatchEvent(new Event('resize'));
+    await delay(500);
+  }
+
+  if (demo.dataset.terminalState !== 'complete') problems.push(`replay state is "${demo.dataset.terminalState}" at the end, so something restarted it`);
+  const shown = [...doc.querySelectorAll('[data-terminal-line] [data-terminal-output]')]
+    .slice(0, 4).map((node) => node.textContent);
+  if (JSON.stringify(shown) !== JSON.stringify(expected)) problems.push('first four shown: ' + JSON.stringify(shown));
+
+  const box = screen.getBoundingClientRect();
+  const ready = doc.querySelector('.terminal-line-ready');
+  const readyText = ready.querySelector('[data-terminal-output]').textContent;
+  const url = ready.querySelector('[data-terminal-url]');
+  if (readyText !== 'Listening at' || url.textContent !== 'http://localhost:3000') {
+    problems.push(`last line reads "${readyText} ${url.textContent}"`);
+  }
+  // Virtual time never delivers the IntersectionObserver that reveals the demo
+  // container itself, so those cases check everything inside it. The real-clock
+  // automatic case checks every ancestor to the page root.
+  const visibilityStop = start === automaticCase.start ? null : demo;
+  for (const [label, node] of [['last line', ready], ['URL', url]]) {
+    const blocker = await waitVisible(node, visibilityStop);
+    if (blocker) problems.push(`${label} is not visible: hidden by ${blocker}`);
+  }
+  if (before === 'scroll the screen to the top' || before === 'scroll the screen with the mouse wheel' || before === 'scroll the last line just out of view' || before === 'scroll one pixel past that position') {
+    if (screen.scrollTop !== topBeforeResize) problems.push(`reader's scroll position moved from ${topBeforeResize} to ${screen.scrollTop}`);
+  } else if (!inside(ready.getBoundingClientRect(), box) || !inside(url.getBoundingClientRect(), box)) {
+    const last = ready.getBoundingClientRect();
+    problems.push(`last line at ${Math.round(last.top - box.top)}..${Math.round(last.bottom - box.top)} outside screen 0..${Math.round(box.height)}`);
+  }
+  screen.scrollTop = 0;
+  if (!inside(doc.querySelector('[data-terminal-line]').getBoundingClientRect(), box)) problems.push('first command not reachable by scrolling to the top');
+  if (screen.tabIndex !== 0) problems.push('screen cannot take keyboard focus');
+  out.push(problems.length ? `FAIL ${name}: ${problems.join('; ')}` : `PASS ${name}`);
+  frame.remove();
+}
+
+const show = (finished) => {
+  document.getElementById('result').textContent = out.join('\n') + (finished ? '\nDONE' : '');
+};
+(async () => {
+  for (const testCase of (only === 'automatic' ? [automaticCase, wheelCase] : cases)) {
+    try {
+      await runCase(testCase);
+    } catch (error) {
+      out.push(`FAIL ${motion} ${JSON.stringify(testCase)}: ${error}`);
+    }
+    show(false);
+  }
+  show(true);
+})();
+</script>
+</body>
+</html>

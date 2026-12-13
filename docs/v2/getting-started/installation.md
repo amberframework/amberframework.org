@@ -55,16 +55,21 @@ the application needs one of those servers.
 
 ## Homebrew on macOS or Linux
 
-The tap and formula use an underscore. Install the official formula with its
-fully qualified name, then verify the `amber` executable:
+The tap and formula use an underscore. Tap the compiler and Amber taps, trust
+the three formulae the install loads, then install and verify the `amber`
+executable:
 
 ```bash
+brew tap crimson-knight/agent-crystal
+brew tap amberframework/amber_cli
+brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli
 brew install amberframework/amber_cli/amber_cli
 amber --version
 ```
 
-The formula is `amber_cli`; the installed executable is `amber`. Expect Amber
-CLI `2.0.6` or newer.
+The trust line lets Homebrew load the compiler and Minecart formulae that
+`amber_cli` depends on. The formula is `amber_cli`; the installed executable is
+`amber`. Expect Amber CLI `2.0.6` or newer.
 
 ## Direct archive
 

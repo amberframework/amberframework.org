@@ -300,6 +300,49 @@
     const lines = [...terminalDemo.querySelectorAll('[data-terminal-line]')];
     const replay = terminalDemo.querySelector('[data-terminal-replay]');
     const terminalUrl = terminalDemo.querySelector('[data-terminal-url]');
+    const terminalScreen = terminalDemo.querySelector('[data-terminal-screen]');
+    // Scroll just enough to keep the line being written in view, as a real
+    // terminal does, whatever the window width or the reader's font size.
+    // Lines not yet written still take their space, so this follows the
+    // line rather than jumping to the bottom of the screen.
+    let followedLine = null;
+    // True while the followed line is out of view because the reader moved
+    // the screen (wheel, touch, keyboard or scrollbar); a layout change then
+    // leaves their position alone.
+    let readerScrolledAway = false;
+    const bottomEdge = () => {
+      const screenBox = terminalScreen.getBoundingClientRect();
+      const bottomPadding = parseFloat(window.getComputedStyle(terminalScreen).paddingBottom) || 0;
+      return screenBox.bottom - bottomPadding;
+    };
+    const followLine = (line) => {
+      if (!terminalScreen || !line) return;
+      followedLine = line;
+      readerScrolledAway = false;
+      const overflow = line.getBoundingClientRect().bottom - bottomEdge();
+      if (overflow > 0) terminalScreen.scrollTop += overflow;
+    };
+    if (terminalScreen) {
+      // Every scroll, the reader's or ours, rechecks whether the followed
+      // line is still in view. A screen that only changed size does not
+      // scroll, so it never counts as the reader scrolling away.
+      // Visibility uses the screen's whole box; the padding only sets where
+      // followLine puts the line.
+      terminalScreen.addEventListener('scroll', () => {
+        if (!followedLine) return;
+        const lineBox = followedLine.getBoundingClientRect();
+        const screenBox = terminalScreen.getBoundingClientRect();
+        readerScrolledAway = lineBox.bottom > screenBox.bottom + 1 || lineBox.top < screenBox.top - 1;
+      }, {passive: true});
+      // The screen changes height between layouts (it grows with its content
+      // below 1060px and is fixed above), so follow the line again after a
+      // resize unless the reader has scrolled it out of view.
+      const refollow = () => {
+        if (!readerScrolledAway) followLine(followedLine);
+      };
+      window.addEventListener('resize', refollow, {passive: true});
+      if ('ResizeObserver' in window) new ResizeObserver(refollow).observe(terminalScreen);
+    }
     const spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
     let timers = [];
     let runId = 0;
@@ -325,6 +368,9 @@
         if (output) output.textContent = '';
         if (state) state.textContent = line.classList.contains('terminal-line-ready') ? '◆' : '⠋';
       });
+      if (terminalScreen) terminalScreen.scrollTop = 0;
+      followedLine = null;
+      readerScrolledAway = false;
       return wasOpen;
     };
 
@@ -338,6 +384,7 @@
         if (output) output.textContent = line.dataset.terminalText || '';
         line.classList.add('is-complete');
       });
+      followLine(lines[lines.length - 1]);
       terminalDemo.classList.add('is-browser-open');
     };
 
@@ -350,11 +397,13 @@
       let characterIndex = 0;
 
       line.classList.add('is-active');
+      followLine(line);
 
       while (characterIndex < text.length && activeRun === runId) {
         const burst = handTyped ? (characterIndex % 9 === 0 ? 2 : 1) : 3;
         characterIndex = Math.min(text.length, characterIndex + burst);
         if (output) output.textContent = text.slice(0, characterIndex);
+        followLine(line);
         if (state && !line.classList.contains('terminal-line-ready')) {
           state.textContent = spinnerFrames[frameIndex % spinnerFrames.length];
           frameIndex += 1;
@@ -383,7 +432,13 @@
       terminalUrl?.classList.remove('is-activated');
     };
 
+    // Starts the replay once the demo scrolls into view; any replay that
+    // starts first (the Replay button) makes it unnecessary.
+    let terminalStartObserver = null;
+
     const replaySession = async () => {
+      terminalStartObserver?.disconnect();
+      terminalStartObserver = null;
       if (reducedMotion) {
         showCompleteSession();
         return;
@@ -411,12 +466,15 @@
     } else if ('IntersectionObserver' in window) {
       terminalDemo.dataset.terminalState = 'waiting';
       resetSession();
-      const terminalStartObserver = new IntersectionObserver((entries) => {
+      const startObserver = new IntersectionObserver((entries) => {
+        // A queued entry can arrive after a Replay click retired this
+        // observer; only a still-armed observer starts the replay.
+        if (terminalStartObserver !== startObserver) return;
         if (!entries.some((entry) => entry.isIntersecting)) return;
-        terminalStartObserver.disconnect();
         replaySession();
       }, {rootMargin: '0px 0px -50% 0px', threshold: 0});
-      terminalStartObserver.observe(terminalDemo);
+      terminalStartObserver = startObserver;
+      startObserver.observe(terminalDemo);
     } else {
       replaySession();
     }

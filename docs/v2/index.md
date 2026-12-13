@@ -23,6 +23,9 @@ server.
 `cd my_app` run from the generated application root.**
 
 ```bash
+brew tap crimson-knight/agent-crystal
+brew tap amberframework/amber_cli
+brew trust --formula crimson-knight/agent-crystal/agent-crystal amberframework/amber_cli/minecart amberframework/amber_cli/amber_cli
 brew install amberframework/amber_cli/amber_cli
 amber new my_app
 cd my_app
@@ -31,6 +34,9 @@ amber database migrate
 crystal spec
 amber watch
 ```
+
+The trust line lets Homebrew load the compiler and Minecart formulae that
+`amber_cli` depends on.
 
 Web is the default application type. `amber new my_app --type web` is the
 explicit equivalent. Native generation is a separate preview surface.
