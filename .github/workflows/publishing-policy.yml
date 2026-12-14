@@ -1,0 +1,116 @@
+name: Publishing policy
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sync-releases.yml
+      - .github/workflows/publishing-policy.yml
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the publishing workflow
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          require 'tmpdir'
+          require 'open3'
+          workflow = YAML.safe_load(File.read('.github/workflows/sync-releases.yml'))
+          events = workflow['on'] || workflow.fetch(true)
+          abort 'Unexpected publishing triggers' unless events == {"workflow_dispatch"=>nil, "schedule"=>[{"cron"=>"17 */6 * * *"}]}
+          abort 'Use empty workflow permissions' unless workflow.fetch('permissions') == {}
+          jobs = workflow.fetch('jobs')
+          abort 'Unexpected job' unless jobs.keys == ['sync']
+          job = jobs.fetch('sync')
+          abort 'Check publishing access' unless job.fetch('permissions') == {"contents"=>"write"}
+          steps = job.fetch('steps')
+          actions = steps.map { |step| step['uses'] }.compact
+          def pinned_name(action)
+            match = /\A([^@\s]+)@[0-9a-f]{40}\z/.match(action)
+            match && match[1]
+          end
+          probe = 'actions/checkout'
+          [probe, "#{probe}@v6", "#{probe}@#{'a'*39}", "#{probe}@#{'a'*41}"].each do |bad|
+            abort 'Invalid action accepted' if pinned_name(bad)
+          end
+          abort 'Full commit rejected' unless pinned_name("#{probe}@#{'a'*40}") == probe
+          names = actions.map { |action| pinned_name(action) }
+          abort 'Check action names and pins' unless names == ["actions/checkout", "crystal-lang/install-crystal"]
+          block = <<~'COMMANDS'
+            branch=automation/release-snapshot
+            pending="$(git ls-remote --heads origin "refs/heads/$branch")"
+            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1"
+            if [ -n "$pending" ]; then
+              echo "[Review the pending snapshot]($link). It may be stale. Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git config user.name AgentC
+            git config user.email agent_c@agentc.consulting
+            if git diff --quiet -- config/github_releases.json; then
+              echo "Release notes are already current."
+              exit 0
+            fi
+            git add config/github_releases.json
+            git commit -m "docs: sync GitHub release notes"
+            git switch -c "$branch"
+            git config push.autoSetupRemote true
+            git push
+            echo "[Review the pending snapshot]($link). Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
+          COMMANDS
+          scripts = steps.map { |step| step['run'] }.compact
+          abort 'Check branch creation and push order' unless scripts.count { |s| s.rstrip == block.rstrip } == 1
+          abort 'Check push count' unless scripts.join("\n").scan(/\bgit\s+push\b/).length == 1
+
+          # Exercise the review commands with a local bare origin.
+          Dir.mktmpdir do |tmp|
+            Dir.chdir(tmp) do
+              def git(*args)
+                output, status = Open3.capture2e('git', *args)
+                abort output unless status.success?
+                output.strip
+              end
+              git('init', '--bare', 'origin.git')
+              git('init', '-b', 'main', 'work')
+              Dir.chdir('work') do
+                git('config', 'user.name', 'AgentC')
+                git('config', 'user.email', 'agent_c@agentc.consulting')
+                git('remote', 'add', 'origin', File.join(tmp, 'origin.git'))
+                git('config', 'push.autoSetupRemote', 'true')
+                Dir.mkdir('config')
+                file = 'config/github_releases.json'
+                File.write(file, '{}')
+                git('add', file)
+                git('commit', '-m', 'Base')
+                git('push')
+                base = git('rev-parse', 'HEAD')
+                env = {'GITHUB_SERVER_URL'=>'https://github.com', 'GITHUB_REPOSITORY'=>'example/site'}
+                branch = 'automation/release-snapshot'
+                def publish(env, block, summary)
+                  abort 'Publication failed' unless system(env.merge('GITHUB_STEP_SUMMARY'=>summary), 'bash', '-eu', '-c', block)
+                  File.exist?(summary) ? File.read(summary) : ''
+                end
+                abort 'Unexpected comparison' unless publish(env, block, 'first').empty?
+                abort 'Created an empty review' unless git('ls-remote','--heads','origin').lines.size == 1
+                File.write(file, '{"version":1}')
+                link = "/compare/#{branch}?expand=1"
+                abort 'Missing comparison' unless publish(env, block, 'changed').include?(link)
+                update = git('rev-parse', 'HEAD')
+                abort 'Missing commit' unless git('rev-parse', 'HEAD^') == base
+                abort 'Wrong snapshot' unless git('show',"HEAD:#{file}") == '{"version":1}'
+                expected = [[base,'refs/heads/main'], [update,"refs/heads/#{branch}"]].sort
+                git('switch', '--detach', base)
+                ['{}','{"version":2}'].each_with_index do |contents, index|
+                  File.write(file, contents)
+                  summary = publish(env, block, "pending-#{index}")
+                  abort 'Missing pending comparison' unless summary.include?(link) && summary.include?('stale')
+                  abort 'Unexpected remote change' unless git('ls-remote','--heads','origin').lines.map(&:split).sort == expected
+                end
+              end
+            end
+          end

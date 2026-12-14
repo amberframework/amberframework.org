@@ -5,8 +5,7 @@ on:
   schedule:
     - cron: "17 */6 * * *"
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release-notes-sync
@@ -14,6 +13,8 @@ concurrency:
 
 jobs:
   sync:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,12 +35,22 @@ jobs:
 
       - name: Publish a changed snapshot
         run: |
+          branch=automation/release-snapshot
+          pending="$(git ls-remote --heads origin "refs/heads/$branch")"
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1"
+          if [ -n "$pending" ]; then
+            echo "[Review the pending snapshot]($link). It may be stale. Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name AgentC
+          git config user.email agent_c@agentc.consulting
           if git diff --quiet -- config/github_releases.json; then
             echo "Release notes are already current."
             exit 0
           fi
-          git config user.name "amberframework-release-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add config/github_releases.json
           git commit -m "docs: sync GitHub release notes"
-          git push origin HEAD:master
+          git switch -c "$branch"
+          git config push.autoSetupRemote true
+          git push
+          echo "[Review the pending snapshot]($link). Delete the review branch after merging or closing to resume updates." >> "$GITHUB_STEP_SUMMARY"
