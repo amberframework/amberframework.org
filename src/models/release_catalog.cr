@@ -47,11 +47,24 @@ module ReleaseCatalog
     ReleaseSnapshot.new(1, "Unavailable", [] of ReleaseRecord)
   end
 
-  # A published version is tagged `v` and three numbers, with an optional suffix
-  # (`v2.0.0-beta.24`). A repository can also carry releases that only hold files,
-  # such as `benchmark-data-round28`; those stay off the release page.
+  # A published version is tagged `v` and three numbers, with an optional suffix of
+  # letters, digits and hyphens in parts joined by dots (`v2.0.0-beta.24`). A
+  # repository can also carry releases that only hold files, such as
+  # `benchmark-data-round28`; those stay off the release page.
   def version_tag?(tag_name : String) : Bool
-    tag_name.matches?(/\Av\d+\.\d+\.\d+(-[0-9a-z.]+)?\z/)
+    tag_name.matches?(/\Av\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z/)
+  end
+
+  # Returns the first *limit* releases with a version tag. The block gives the
+  # releases on a page of the feed, counted from 1, or nil after the last page.
+  def first_versions(limit : UInt8, & : UInt16 -> Array(ReleaseRecord)?) : Array(ReleaseRecord)
+    versions = [] of ReleaseRecord
+    page = 1_u16
+    while versions.size < limit && (releases = yield page)
+      versions.concat(releases.select { |release| version_tag?(release.tag_name) })
+      page += 1
+    end
+    versions.first(limit)
   end
 
   def for_project(snapshot : ReleaseSnapshot, project : String) : Array(ReleaseRecord)
