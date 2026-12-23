@@ -109,7 +109,9 @@ rendering. Character-specific direction preserved Amber's cream technical
 jacket and amber crystal motif, Grant's teal data and warehouse motifs, and
 Gemma's violet hair and file or fulfillment motifs. Portrait and chibi sources
 were resized to 800 by 800 pixels; the wide hero remains 1536 by 1024. All were
-encoded as quality-84 WebP assets. The portrait and chibi files remain active;
+encoded as quality-84 WebP assets. On 2026-12-22 the emblem on Amber's sleeve in
+`amber-id-original-studio.webp` was repainted as her plain four-facet diamond
+inside a ring, and that file was encoded at quality 92. The portrait and chibi files remain active;
 the original wide hero is retained as the reproducible source for the active
 beckoning version.
 
