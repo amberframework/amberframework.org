@@ -15,6 +15,16 @@ describe ReleaseCatalog do
     end
   end
 
+  it "lists only tags that name a version" do
+    ["v2.0.0", "v2.0.0-beta.24", "v1.5.0", "v0.0.1-rc1"].each do |tag_name|
+      ReleaseCatalog.version_tag?(tag_name).should be_true
+    end
+    ["", "v2.0", "v2.0.0.1", "2.0.0", "v2.0.0-", "benchmark-data-round28", "xv2.0.0", "v2.0.0\n"].each do |tag_name|
+      ReleaseCatalog.version_tag?(tag_name).should be_false
+    end
+    ReleaseCatalog.load.releases.each { |release| ReleaseCatalog.version_tag?(release.tag_name).should be_true }
+  end
+
   it "defaults to V2 while preserving the dated, deprecated 1.x choices" do
     DocVersionConfig.reload
 

@@ -30,6 +30,8 @@ releases = REPOSITORIES.flat_map do |source|
     next if entry["draft"].as_bool
 
     tag_name = entry["tag_name"].as_s
+    next unless ReleaseCatalog.version_tag?(tag_name)
+
     published_at = entry["published_at"]?.try(&.as_s?) || entry["created_at"].as_s
     published_on = Time.parse_rfc3339(published_at).to_s("%B %d, %Y").gsub(" 0", " ")
 
