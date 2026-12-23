@@ -1,5 +1,12 @@
 # Amber Framework Website
 
+> [!IMPORTANT]
+> The live site, <https://amberframework.org>, is built from
+> [crimson-knight/amberframework.org](https://github.com/crimson-knight/amberframework.org).
+> Open pull requests there: a change merged only here doesn't reach the site.
+> [Issue #33](https://github.com/amberframework/amberframework.org/issues/33) lists what
+> has to move over.
+
 The Amber Framework website, running on Amber `2.0.0-beta.5` and ECR. The V2
 public-beta experience includes versioned documentation, the project blog, and
 the Amber brand system without a Node or Webpack runtime.
