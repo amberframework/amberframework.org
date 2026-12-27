@@ -2,13 +2,26 @@ version: 2.0
 shards:
   amber:
     git: https://github.com/amberframework/amber.git
-    version: 2.0.0-beta.5
+    version: 2.0.0-beta.5+git.commit.76954f0e2edc10d568e7ffcea3faa94b2aa476d2
+    checksum: sha256-v2:c05b18d73ed3c60613756648ddc536fb89246438fd0a4ee73b4da0bd484eec0d
 
   asset_pipeline:
     git: https://github.com/amberframework/asset_pipeline.git
-    version: 0.37.0
+    version: 0.44.3+git.commit.8cf6749bfc6df133d0fcc646a37216141e97906d
+    checksum: sha256-v2:b1a8a42f52a0c13ab4dc0b2818be37726a70c1273221f900a851e2c0b121ca0a
+
+  beryl:
+    git: https://github.com/amberframework/beryl.git
+    version: 0.2.10
+    checksum: sha256-v2:f7edf663b1b7dc537e60662ff7aa039b1186d636ae974696dd90523a435b11ad
 
   markd:
     git: https://github.com/icyleaf/markd.git
-    version: 0.6.0
+    version: 0.6.0+git.commit.9db69c0aba807d6186903a0b5fcadc1450bc2be4
+    checksum: sha256-v2:29b41d7d0ac34b2135200d4249957a02069be29510e50cb12fd38566d357f9b4
+
+  mica:
+    git: https://github.com/amberframework/mica.git
+    version: 0.10.6
+    checksum: sha256-v2:a4d4122ca665db1ee2a15699b2aba8134ac1e8b1e15720e0940b8bbb81d4e58d
 
